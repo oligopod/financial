@@ -105,7 +105,7 @@ jobs:
           # action's separate DESCRIPTION scan for Pandoc/internal dependencies.
           install-pandoc: false
           dependencies: '"hard"'
-          packages: any::testthat, any::BB, any::nleqslv, any::cubature, any::numDeriv, any::dplyr, any::posterior, any::SQUAREM, any::knitr, any::bookdown, any::rmarkdown
+          packages: any::testthat, any::BB, any::nleqslv, any::nloptr, any::cubature, any::numDeriv, any::dplyr, any::posterior, any::SQUAREM, any::Rdpack, any::knitr, any::bookdown, any::rmarkdown
       - name: Check exact dependency stack
         env:
           FINANCIAL_OUTPUT_DIR: ${{ runner.temp }}/financial-check
