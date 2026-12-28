@@ -28,7 +28,7 @@
 #' @seealso [antitrust::StructuralFit-class]
 #' @import antitrust
 #' @importClassesFrom antitrust StructuralFit
-#' @importFrom antitrust simulate simulate_steps respecify
+#' @importFrom antitrust simulate simulate_steps respecify summary
 #' @include financial-package.R
 #' @exportClass FinancialFit
 setClass(

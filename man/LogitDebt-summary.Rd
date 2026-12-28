@@ -49,3 +49,11 @@ A data frame of results, invisibly.
 \description{
 Summary and diagnostic plot methods for \code{LogitDebt}
 }
+\details{
+The Paasche index uses postmerger quantity weights within each market.
+The two HHIs hold premerger shares and payments fixed as ownership changes.
+Debt concentration counts each active owner's total payment across all
+markets once. With zero total debt, debt concentration is undefined.
+The revenue option uses within-market revenue shares for product reporting
+and sales concentration. It does not change the Paasche weights.
+}

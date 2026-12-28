@@ -47,12 +47,23 @@ Reweighting the property-level price changes in Table 5 using prices from
 Table 4 and postmerger wagers gives a Paasche index. With no debt, fixed
 payments and observed payments, the reconstructed increases are 3.66, 3.96
 and 5.16 percent for slots and 0.36, 1.08 and 1.12 percent for table games.
-Updating debt
-payments therefore adds 1.20 percentage points to the slot-price increase
-and 0.04 points to the table-game increase. The no-debt results agree with
-the paper to one decimal place. For fixed and observed debt, Section 4.1 reports 3.0
-and 3.5 percent for slots and 1.4 and 1.8 percent for table games. The
-published tables do not explain the discrepancy.
+Updating debt payments therefore adds 1.19 percentage points for slots
+and 0.04 points for table games. These reconstructions use rounded
+inputs. Fitted premerger prices can differ from the observed prices in
+Table 4, especially when a cost estimate hits zero.
+
+The no-debt results agree with Figure 6 to one decimal place. For fixed
+and observed debt, Figure 6 reports 3.0 and 3.5 percent for slots and
+1.4 and 1.8 percent for table games. A historical reporting error helps
+explain the gap. The summary sorted products for display and then
+attached market labels in the original order. This mixed slot and table
+game wagers in each index. The example groups by game before weighting.
+Table 5 gives Harrah's and Caesars identical percentage changes in
+slot prices under each debt scenario. In the historical calibration,
+both properties have zero fitted marginal cost and a common owner.
+They therefore have equal fitted slot prices before the merger and
+again after it, even though their observed prices differ. The vignette
+uses a different calibration that fixes the initial prices.
 
 The FTC issued its final divestiture order on August 25, 2020. It covered
 three markets outside Atlantic City, the market studied here.
@@ -65,6 +76,7 @@ d <- casinos
 effects <- attr(d, "effects")
 paasche <- function(game, p, s) {
   z <- subset(effects, market == game)
+  z <- z[match(d$property, z$property), ]
   vapply(c("Base", "Fixed", "Observed"), function(k) {
     q <- s * (1 + z[[paste0("output", k)]])
     100 * weighted.mean(z[[paste0("price", k)]], p * q)
