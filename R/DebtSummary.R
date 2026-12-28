@@ -1,5 +1,12 @@
 #' Summary and diagnostic plot methods for `LogitDebt`
 #'
+#' @details
+#' The Paasche index uses postmerger quantity weights within each market.
+#' The two HHIs hold premerger shares and payments fixed as ownership changes.
+#' Debt concentration counts each active owner's total payment across all
+#' markets once. With zero total debt, debt concentration is undefined.
+#' The revenue option uses within-market revenue shares for product reporting
+#' and sales concentration. It does not change the Paasche weights.
 #' @name LogitDebt-summary
 #' @param object an instance of class `LogitDebt`.
 #' @param revenue when `TRUE`, computes revenue shares/quantities. Default
@@ -72,8 +79,16 @@ setMethod(
             shares <- TRUE
         }
 
-        outPre <- calcShares(object, pre = TRUE, revenue = revenue, insideOnly = insideOnly) * 100
-        outPost <- calcShares(object, pre = FALSE, revenue = revenue, insideOnly = insideOnly) * 100
+        # The Paasche index and profits always use quantity weights.
+        qPre <- calcShares(object, pre = TRUE, insideOnly = insideOnly) * 100
+        qPost <- calcShares(object, pre = FALSE, insideOnly = insideOnly) * 100
+        outPre <- qPre
+        outPost <- qPost
+        if (revenue) {
+            revenue_share <- function(sales) 100 * sales / stats::ave(sales, object@marketID, FUN = sum)
+            outPre <- revenue_share(pricePre * qPre)
+            outPost <- revenue_share(pricePost * qPost)
+        }
 
         sumlabels <- paste("shares", c("Pre", "Post"), sep = "")
 
@@ -105,72 +120,42 @@ setMethod(
             outputPost = outPost, outputDelta = outDelta
         )
 
-        results <- results[order(-1 * as.numeric(factor(results$Market)), results$outputPre, decreasing = TRUE), ]
-
-        if (sum(abs(mcDelta)) > 0) results <- cbind(results, mcDelta = mcDelta)
+        # Keep model rows aligned until every row-specific value is attached.
+        # An owner can have products in several markets and multiple products
+        # in one market. Count its total payment only once per market.
+        if (sum(abs(mcDelta)) > 0) results$mcDelta <- mcDelta
 
         if (market) {
-            results$marketID <- object@marketID
-            results$ownerPre <- object@ownerPre
-            results$ownerPost <- object@ownerPost
+            results$marketID <- results$Market
+            results$markupPre <- pricePre - object@mcPre
+            results$markupPost <- pricePost - object@mcPost
+            # As with the ordinary HHI, hold the premerger amounts fixed
+            # when computing concentration under the new ownership.
+            hhi <- function(by_owner) {
+                if (sum(by_owner) == 0) return(NA_real_)
+                sum((100 * by_owner / sum(by_owner))^2)
+            }
+            debt_before <- tapply(object@debtPre, object@ownerPre, sum, na.rm = TRUE)
+            debt_after <- tapply(object@debtPre, object@ownerPost, sum, na.rm = TRUE)
+            results$qPre <- qPre
+            results$qPost <- qPost
 
-            debts <- dplyr::bind_cols(
-                ownerPre = object@ownerPre,
-                ownerPost = object@ownerPost,
-                debtPre = object@debtPre,
-                debtPost = object@debtPost
+            results <- dplyr::group_by(results, marketID)
+            results <- dplyr::summarise(results,
+                paasche = 100 * (sum(qPost * pricePost) / sum(qPost * pricePre) - 1),
+                `Pre-Merger HHI` = hhi(tapply(outputPre, ownerPre, sum)),
+                `Post-Merger HHI` = hhi(tapply(outputPre, ownerPost, sum)),
+                `HHI Change` = `Post-Merger HHI` - `Pre-Merger HHI`,
+                `Pre-Merger Debt HHI` = hhi(debt_before[unique(ownerPre)]),
+                `Post-Merger Debt HHI` = hhi(debt_after[unique(ownerPost)]),
+                `HHI Debt Change` = `Post-Merger Debt HHI` - `Pre-Merger Debt HHI`,
+                leverage = if (any(isParty == "*")) sum((qPre * markupPre)[isParty == "*"]) else NA_real_,
+                isProfitable = sum((qPost * markupPost)[isParty == "*"]) > leverage,
+                .groups = "drop"
             )
-            debts <- dplyr::group_by(debts, ownerPre, ownerPost)
-            debts <- dplyr::summarise_all(debts, .funs = sum, na.rm = TRUE)
-
-            if (all(debts$debtPre == debts$debtPost)) debts$debtPost <- NULL
-
-            results <- dplyr::inner_join(results, debts, by = c("ownerPre", "ownerPost"))
-
-            profitable <- results[isParty == "*", ]
-            profitable <- dplyr::group_by(profitable, marketID)
-            profitable <- dplyr::summarise(profitable,
-                profitsPost = sum(outputPost * (pricePost - object@mcPost)),
-                profitsPre = sum(outputPre * (pricePre - object@mcPre))
-            )
-            profitable <- dplyr::mutate(profitable,
-                leverage = profitsPre,
-                isProfitable = (profitsPost - profitsPre) > 0
-            )
-            profitable <- dplyr::select(profitable, !dplyr::starts_with("profit"), leverage)
-            profitable <- dplyr::ungroup(profitable)
-
-            hhisum <- dplyr::ungroup(results)
-            hhisum$isParty <- isParty
-            hhisum <- dplyr::group_by(hhisum, ownerPre, marketID, isParty)
-            hhisum <- dplyr::summarize(
-                hhisum,
-                paascheNum = sum(outputPost * pricePost),
-                paascheDen = sum(outputPost * pricePre),
-                `Pre-Merger HHI` = sum(outputPre),
-                `Pre-Merger Debt HHI` = sum(debtPre)
-            )
-            hhisum <- dplyr::ungroup(hhisum)
-
-            hhisum <- dplyr::group_by(hhisum, marketID)
-            hhisum <- dplyr::summarize(
-                hhisum,
-                `HHI Change` = 2 * prod(`Pre-Merger HHI`[isParty == "*"] / sum(`Pre-Merger HHI`) * 100),
-                `HHI Debt Change` = 2 * prod((`Pre-Merger Debt HHI` / sum(`Pre-Merger Debt HHI`))[isParty == "*"] * 100),
-                `Pre-Merger Debt HHI` = sum((`Pre-Merger Debt HHI` / sum(`Pre-Merger Debt HHI`) * 100)^2),
-                `Pre-Merger HHI` = sum((`Pre-Merger HHI` / sum(`Pre-Merger HHI`) * 100)^2),
-                paasche = (sum(paascheNum) / sum(paascheDen) - 1) * 100
-            )
-            hhisum <- dplyr::mutate(hhisum,
-                `Post-Merger HHI` = `Pre-Merger HHI` + `HHI Change`,
-                `Post-Merger Debt HHI` = `Pre-Merger Debt HHI` + `HHI Debt Change`
-            )
-            hhisum <- dplyr::ungroup(hhisum)
-            hhisum <- dplyr::relocate(hhisum, paasche, `Pre-Merger HHI`, `Post-Merger HHI`, .after = marketID)
-
-            outAll <- dplyr::inner_join(hhisum, profitable, by = "marketID")
-            outAll <- dplyr::ungroup(outAll)
-            results <- outAll
+            results <- dplyr::relocate(results, `HHI Debt Change`, .after = `HHI Change`)
+        } else {
+            results <- results[order(results$Market, -results$outputPre), ]
         }
 
         colnames(results)[colnames(results) %in% c("outputPre", "outputPost")] <- sumlabels

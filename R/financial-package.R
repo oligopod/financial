@@ -24,12 +24,12 @@
 "_PACKAGE"
 
 ## Quiet R CMD check NOTEs for dplyr non-standard-evaluation column names used
-## in summary(LogitDebt) (migrated verbatim from MergerDebt's market-level table).
+## in summary(LogitDebt).
 utils::globalVariables(c(
   "ownerPre", "ownerPost", "marketID", "outputPre", "outputPost",
-  "profitsPre", "profitsPost", "leverage", "debtPre", "paasche",
-  "paascheNum", "paascheDen", "Pre-Merger HHI", "Post-Merger HHI",
-  "Pre-Merger Debt HHI", "HHI Change", "HHI Debt Change"
+  "markupPre", "markupPost", "qPre", "qPost", "leverage",
+  "Pre-Merger HHI", "Post-Merger HHI", "HHI Change", "HHI Debt Change",
+  "Pre-Merger Debt HHI", "Post-Merger Debt HHI"
 ))
 
 ## usethis namespace: start

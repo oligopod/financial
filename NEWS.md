@@ -1,3 +1,11 @@
+# financial 0.2.0.9010
+
+- Keep prices, shares, ownership, cost changes and market identifiers
+  together in `summary(LogitDebt)`. Earlier market summaries could combine
+  products from different markets. Count each debt payment once when
+  calculating concentration and weight the Paasche index by postmerger
+  quantities. The fitted equilibria are unchanged.
+
 # financial 0.2.0.9009
 
 - Use `pre` to select the state before a counterfactual (`TRUE`) or its
