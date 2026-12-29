@@ -129,10 +129,20 @@ debt. Afterward, it uses profits from both products to service both
 obligations. Owner 2 no longer owes a separate payment, so its postmerger
 default probability is recorded as `NA`. Independent owner 3's probability
 changes by `r sprintf("%+.2f", 100 * rival$default_change)` percentage points.
-The distribution of demand shocks stays fixed throughout the comparison.
+The market-wide outside utility $z$ is random. Firms set prices before
+observing it. The merger leaves its distribution $F(z)$ unchanged.
+The Beta law describes outside shares at fitted premerger prices only.
+
+For a given demand state, let $u$ be the premerger outside share and
+let $r$ be the ratio of the new sum of exponentiated inside utilities to
+its premerger value in that market. The new outside share is
+$u / [u + r(1-u)]$. If all inside prices rise, $r$ falls below one and
+the outside share rises. Both pricing and default risk use this response.
 
 For one market, the solvency cutoff is one minus the firm's debt divided
-by its conditional operating profit. With positive profit and no debt,
+by its conditional operating profit. This cutoff is a current outside
+share. The model maps it back to the corresponding premerger share
+before computing the Beta tail probability. With positive profit and no debt,
 the cutoff is one and default probability is zero. Across multiple markets,
 the model integrates the joint probability of covering the payment and
 reports `NA` for the scalar cutoff. The sales-weighted outside share from
@@ -161,7 +171,7 @@ Table 4 of @debt2025 gives prices and wager shares
 for nine casinos in two markets. Appendix E.5 assumes approximately zero
 slot marginal costs and supplies slot margins for the merging properties.
 Use 100% slot margin targets for those three properties and leave rivals'
-slot margins and Bally's table margin missing. Fix the outside shares to
+slot margins and Bally's table margin missing. Give the premerger outside shares
 independent uniform distributions. The two markets have separate price
 slopes, but a casino's earnings from both games cover the same debt payment.
 
@@ -246,7 +256,7 @@ that fails its error bounds raises `financial_integration_failure`; unverified
 calibration or price roots raise `financial_equilibrium_failure`. Inspect the
 condition and input units before interpreting a failed scenario. Finite prices
 alone are not a certificate, and matching an invalid historical result is not
-economic validation. With a fixed outside-share law, the model can recover firm markups from partial margin data in one or two markets. Estimating the outside-share law or fitting more than two markets requires complete margins.
+economic validation. With a specified premerger outside-share distribution, the model can recover firm markups from partial margin data in one or two markets. Estimating the outside-share law or fitting more than two markets requires complete margins.
 
 | Operation | Debt family |
 | --- | --- |

@@ -42,11 +42,69 @@ NULL
         class = c(paste0("financial_", kind), "error", "condition")))
 }
 
-# Integrate E[(1-U_m) 1{profit >= debt}] and its U_m-weighted counterpart.
-# Integrating one outside share analytically avoids a discontinuous indicator;
-# integrating the remaining coordinates in probability space resolves highly
-# concentrated Beta densities. Every market retains its own moments.
-.debt_survival_moments <- function(profit, debt, shape, focal = 1L, control = list(), risk = FALSE) {
+# U is the outside share at fitted premerger prices. Holding outside utility
+# fixed gives current share V with logit(V) = logit(U) - log(B/B_pre),
+# where B is the market sum of exponentiated inside utilities.
+.debt_shift <- function(x, shift) {
+    if (all(shift == 0)) return(x)
+    stats::plogis(stats::qlogis(pmin(1, pmax(0, x))) + shift)
+}
+
+# Return a vectorized integral up to a cutoff in U. For G the integrand
+# is 1-V, for H it is V(1-V). Expand the denominator in powers of t*Z,
+# Z = U for B increasing and 1-U for B decreasing. The coefficients of
+# (1-t*Z)^(-1) and (1-t*Z)^(-2) are 1 and k+1 respectively. Each term
+# is a positive incomplete Beta moment, even near the solvent boundary.
+.debt_partial_moment <- function(shape, shift, h) {
+    a <- shape[1]
+    b <- shape[2]
+    if (shift == 0) {
+        fun <- if (h) beta_h_focal_integral else beta_g_focal_integral
+        return(function(x) fun(x, a, b))
+    }
+    t <- -expm1(-abs(shift))
+    if (t > .9) {
+        # For large shifts integrate in logit(U), where the Beta density
+        # including the Jacobian is U^a (1-U)^b / Beta(a,b). Split around
+        # the mode and at V = 1/2 to resolve both transitions.
+        mode <- log(a) - log(b)
+        width <- 8 * min(1, sqrt(1/a + 1/b))
+        breaks <- c(-Inf, mode + c(-width, 0, width), shift, 0)
+        density <- function(y) {
+            log_mass <- a * stats::plogis(y, log.p = TRUE) +
+                b * stats::plogis(-y, log.p = TRUE) - lbeta(a, b)
+            exp(log_mass) * stats::plogis(shift - y) *
+                if (h) stats::plogis(y - shift) else 1
+        }
+        return(function(x) vapply(x, function(limit) {
+            if (limit <= 0) return(0)
+            upper <- stats::qlogis(min(1, limit))
+            edges <- sort(unique(c(breaks[breaks < upper], upper)))
+            sum(vapply(seq_len(length(edges) - 1L), function(i)
+                tryCatch(stats::integrate(density, edges[i], edges[i + 1L],
+                    rel.tol = 1e-10, abs.tol = 1e-14, subdivisions = 500L)$value,
+                    error = function(e) .debt_stop("integration_failure", conditionMessage(e))),
+                numeric(1)))
+        }, numeric(1)))
+    }
+    # The relative remainder for H is at most (K+2)*t^(K+1).
+    k <- 0:ceiling(log(1e-17) / log(t))
+    aa <- a + h + k * (shift > 0)
+    bb <- b + 1 + k * (shift < 0)
+    coef <- t^k * exp(lbeta(aa, bb) - lbeta(a, b))
+    if (h || shift < 0) coef <- coef * exp(-abs(shift))
+    if (h) coef <- coef * (k + 1)
+    function(x) {
+        terms <- coef * stats::pbeta(rep(x, each = length(k)), aa, bb)
+        colSums(matrix(terms, nrow = length(k)))
+    }
+}
+
+# Integrate E[(1-V_m) 1{profit >= debt}] and its V_m-weighted counterpart.
+# All solvent boundaries use current shares, all probabilities use the
+# calibrated premerger distribution. Every market retains its own moments.
+.debt_survival_moments <- function(profit, debt, shape, focal = 1L, control = list(),
+                                   risk = FALSE, log_ratio = numeric(length(profit))) {
     n <- length(profit)
     if (any(!is.finite(profit)) || !is.finite(debt) || debt < 0 ||
         length(shape) != 2L || any(!is.finite(shape)) || any(shape <= 0)) {
@@ -56,18 +114,22 @@ NULL
         focal < 1 || focal > n) {
         .debt_stop("equilibrium_failure", "focal must identify a market")
     }
-    total <- sum(shape)
-    full_g <- shape[2] / total
-    full_h <- (shape[1] / total) * (shape[2] / (total + 1))
-    # No default occurs with zero debt and nonnegative conditional profits.
+    if (length(log_ratio) != n || any(!is.finite(log_ratio)))
+        .debt_stop("equilibrium_failure", "invalid market utility change")
+    cdf <- function(v, i) stats::pbeta(.debt_shift(v, log_ratio[i]), shape[1], shape[2])
+    draw <- function(p, i) .debt_shift(stats::qbeta(p, shape[1], shape[2]), -log_ratio[i])
+    # No default occurs with zero debt and nonnegative conditional profits,
+    # but the unconditional pricing moments still move with prices.
     if (debt == 0 && all(profit >= 0)) {
         if (risk) return(c(threshold = if (n == 1L) 1 else NA_real_, default = 0))
-        return(list(g = rep(full_g, n), h = rep(full_h, n)))
+        full <- function(h) vapply(log_ratio, function(r)
+            .debt_partial_moment(shape, r, h)(1), numeric(1))
+        return(list(g = full(FALSE), h = full(TRUE)))
     }
     if (sum(pmax(profit, 0)) <= debt) {
         .debt_stop("zero_survival", "default conditioning has zero solvent probability")
     }
-    if (!risk && n == 2L && all(shape == 1) && all(profit >= 0)) {
+    if (!risk && n == 2L && all(log_ratio == 0) && all(shape == 1) && all(profit >= 0)) {
         # Integrate over the solvent part of the uniform unit square. At
         # outside share u in the first market, the second ranges from 0 to
         # v. Between cutoff crossings each integrand is at most cubic, so
@@ -91,15 +153,23 @@ NULL
     # A single market has a scalar default boundary. Integrate the upper
     # tail directly so small risks are not lost to cancellation.
     if (risk && n == 1L) {
-        cutoff <- 1 - debt / profit[1]
-        return(c(threshold = unname(cutoff),
-                 default = unname(stats::pbeta(cutoff, shape[1], shape[2], lower.tail = FALSE))))
+        cutoff <- (profit[1] - debt) / profit[1]
+        # Work with the smaller tail to avoid rounding a boundary to one.
+        log_odds <- log(debt) - log(profit[1] - debt) - log_ratio
+        default <- if (log_odds <= 0)
+            stats::pbeta(stats::plogis(log_odds), shape[2], shape[1]) else
+            stats::pbeta(stats::plogis(-log_odds), shape[1], shape[2], lower.tail = FALSE)
+        return(c(threshold = unname(cutoff), default = unname(default)))
     }
     # Multiple markets share one debt payment. Integrate the probability
     # of the solvent region, without the sales weights used for pricing.
     dim_out <- if (risk) 1L else 2L * n
     axis <- if (profit[focal] > 0) focal else which.max(profit)
     other <- setdiff(seq_len(n), axis)
+    if (!risk) {
+        partial_g <- .debt_partial_moment(shape, log_ratio[axis], FALSE)
+        partial_h <- .debt_partial_moment(shape, log_ratio[axis], TRUE)
+    }
     integrand <- function(probability) {
         weight <- 1
         if (all(profit >= 0)) {
@@ -112,20 +182,21 @@ NULL
             for (j in seq_along(other)) {
                 limit <- if (profit[other[j]] == 0) 1 else
                     max(0, min(1, remaining / profit[other[j]]))
-                probability_limit <- stats::pbeta(limit, shape[1], shape[2])
+                probability_limit <- cdf(limit, other[j])
                 weight <- weight * probability_limit
-                u[j] <- stats::qbeta(probability[j] * probability_limit, shape[1], shape[2])
+                u[j] <- draw(probability[j] * probability_limit, other[j])
                 remaining <- remaining - profit[other[j]] * u[j]
             }
             cutoff <- remaining / profit[axis]
         } else {
-            u <- stats::qbeta(probability, shape[1], shape[2])
+            u <- draw(probability, other)
             cutoff <- (sum(profit) - debt - sum(u * profit[other])) / profit[axis]
         }
+        cutoff <- .debt_shift(cutoff, log_ratio[axis])
         if (risk) return(weight * stats::pbeta(cutoff, shape[1], shape[2]))
         g <- h <- numeric(n)
-        g[axis] <- beta_g_focal_integral(cutoff, shape[1], shape[2])
-        h[axis] <- beta_h_focal_integral(cutoff, shape[1], shape[2])
+        g[axis] <- partial_g(cutoff)
+        h[axis] <- partial_h(cutoff)
         survival <- stats::pbeta(cutoff, shape[1], shape[2])
         g[other] <- (1 - u) * survival
         h[other] <- u * g[other]
@@ -142,31 +213,34 @@ NULL
         if (n == 2L) {
             # Split where the analytic cutoff crosses zero and one. Without
             # support-aware splitting an adaptive rule can see only zeros.
-            boundaries <- c(0, .01, .1, .5, .9, .99, 1)
+            probability_limit <- 1
+            if (all(profit >= 0) && profit[other] > 0) {
+                limit <- min(1, (sum(profit) - debt) / profit[other])
+                probability_limit <- cdf(limit, other)
+                if (probability_limit <= 0)
+                    .debt_stop("integration_failure", "unresolved solvent support")
+            }
+            boundaries <- if (all(shape == 1)) c(0, 1) else c(0, .01, .1, .5, .9, .99, 1)
             if (profit[other] != 0) {
                 crossing <- (sum(profit) - debt - c(0, profit[axis])) / profit[other]
                 crossing <- crossing[crossing > 0 & crossing < 1]
                 boundaries <- sort(unique(c(boundaries,
-                    stats::pbeta(crossing, shape[1], shape[2]))))
+                    pmin(1, cdf(crossing, other) / probability_limit))))
             }
             value <- numeric(dim_out)
             for (k in seq_len(length(boundaries) - 1L)) {
                 if (boundaries[k + 1L] <= boundaries[k]) next
                 for (j in seq_along(value)) {
                     result <- tryCatch(stats::integrate(function(z) {
-                        probability_limit <- 1
-                        if (all(profit >= 0) && profit[other] > 0) {
-                            limit <- min(1, (sum(profit) - debt) / profit[other])
-                            probability_limit <- stats::pbeta(limit, shape[1], shape[2])
-                        }
-                        u <- stats::qbeta(z * probability_limit, shape[1], shape[2])
+                        u <- draw(z * probability_limit, other)
                         cutoff <- (sum(profit) - debt - profit[other] * u) / profit[axis]
+                        cutoff <- .debt_shift(cutoff, log_ratio[axis])
                         market <- if (j <= n) j else j - n
                         if (risk) {
                             moment <- stats::pbeta(cutoff, shape[1], shape[2])
                         } else if (market == axis) {
-                            moment <- if (j <= n) beta_g_focal_integral(cutoff, shape[1], shape[2]) else
-                                beta_h_focal_integral(cutoff, shape[1], shape[2])
+                            moment <- if (j <= n) partial_g(cutoff) else
+                                partial_h(cutoff)
                         } else {
                             moment <- (1 - u) * stats::pbeta(cutoff, shape[1], shape[2])
                             if (j > n) moment <- moment * u
@@ -543,26 +617,35 @@ setMethod(
     margin <- prices - mc
     eta <- matrix(mval + slopes * prices, nrow = nMarkets)
     if (any(!is.finite(eta))) .debt_stop("equilibrium_failure", "non-finite conditional utility")
-    eta <- eta - apply(eta, 1, max)
+    peak <- apply(eta, 1, max)
+    eta <- eta - peak
     sCond <- exp(eta)
-    sCond <- sCond / rowSums(sCond)
+    inside_sum <- rowSums(sCond)
+    sCond <- sCond / inside_sum
     # Conditional demand has no default conditioning or integration.
     if (insideOnly && !outSideOnly) {
         sharesCand <- as.numeric(sCond)
         names(sharesCand) <- object@labels
         return(sharesCand)
     }
+    log_ratio <- numeric(nMarkets)
+    if (!pre) {
+        reference <- matrix(mval + slopes * object@pricePre, nrow = nMarkets)
+        ref_peak <- apply(reference, 1, max)
+        log_ratio <- unname((peak - ref_peak) +
+            log(inside_sum / rowSums(exp(reference - ref_peak))))
+    }
     profitsCond <- M * matrix(margin, nrow = nMarkets) * sCond
     profitsCond <- t(rowsum(t(profitsCond), group = owner, reorder = TRUE))
     if (risk) {
         return(vapply(firmVec, function(firm) {
             .debt_survival_moments(profitsCond[, firm], debt[firm],
-                shareOutParm, focal, control.cub, risk = TRUE)
+                shareOutParm, focal, control.cub, risk = TRUE, log_ratio = log_ratio)
         }, c(threshold = 0, default = 0)))
     }
     SharesOutInt <- vapply(firmVec, function(firm) {
         moments <- .debt_survival_moments(profitsCond[, firm], debt[firm],
-            shareOutParm, focal, control.cub)
+            shareOutParm, focal, control.cub, log_ratio = log_ratio)
         moments$h / moments$g
     }, numeric(nMarkets))
     SharesOutInt <- matrix(SharesOutInt, nrow = nMarkets,

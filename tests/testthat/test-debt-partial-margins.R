@@ -23,7 +23,7 @@ test_that("one observed margin recovers solvent multiproduct markups and the mer
 test_that("partial debt fits distinguish identification, invalid observations and solvency", {
     args <- list(prices = c(6, 7, 8), shares = c(.2, .3, .5), ownerPre = letters[1:3],
         ownerPost = c("a", "a", "c"), margins = c(.4, NA, NA), density = "beta")
-    expect_error(do.call(debt_fit, args), "fixed outside-share law")
+    expect_error(do.call(debt_fit, args), "specified premerger outside-share distribution")
     args$shareOutParm <- c(2, 3)
     # With zero debt, the weighted outside share is 2/(2+3+1).
     fit <- do.call(debt_fit, args)
@@ -127,8 +127,10 @@ test_that("rounded casino inputs recover independent constrained equilibrium for
         100 * (tapply(m@pricePost*q, m@marketID, sum) /
             tapply(m@pricePre*q, m@marketID, sum) - 1)
     }
-    expect_equal(as.numeric(index(fixed)), c(3.6626758, .9521646), tolerance = 1e-5)
-    expect_equal(as.numeric(index(updated)), c(5.273122, 1.0161141), tolerance = 1e-5)
+    # Independent constrained calibration and quadrature over the induced
+    # inside participation density, holding outside utility fixed.
+    expect_equal(as.numeric(index(fixed)), c(3.57260786, .92781890), tolerance = 1e-5)
+    expect_equal(as.numeric(index(updated)), c(5.18029595, .99180257), tolerance = 1e-5)
 })
 
 test_that("partial-margin calibration and merger prices are invariant to currency units", {
