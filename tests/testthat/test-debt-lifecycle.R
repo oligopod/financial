@@ -76,8 +76,13 @@ test_that("simulate(DebtFit) recomputes post-merger prices and emits uncertainty
         firms <- names(expected_threshold)
         expect_equal(unname(reported_threshold[firms]),
             unname(expected_threshold), tolerance = 1e-7)
+        # The threshold is in current shares. Evaluate the Beta tail at
+        # the premerger share yielding the same outside utility.
+        inside <- function(p) sum(exp(model@slopes$meanval + model@slopes$alpha * p))
+        ratio <- if (pre) 1 else inside(model@pricePost) / inside(model@pricePre)
+        u <- ratio * expected_threshold / (1 - expected_threshold + ratio * expected_threshold)
         expect_equal(unname(reported_default[firms]),
-            unname(1 - stats::pbeta(expected_threshold, shape[1], shape[2])),
+            unname(stats::pbeta(u, shape[1], shape[2], lower.tail = FALSE)),
             tolerance = 1e-7)
     }
     expect_equal(unname(ud$delta_survival_mass[c("1", "3")]),

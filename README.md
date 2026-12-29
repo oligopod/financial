@@ -121,7 +121,12 @@ finite prices alone are not an equilibrium certificate.
 
 ## Model notes and contributor checks
 
-With a fixed outside-share law, `debt_fit()` can fit one or two markets with
+The debt model fits the distribution of outside shares at premerger prices.
+It holds the distribution of outside utility fixed as prices change. If all
+inside prices rise, more consumers choose the outside option in each demand
+state. Both pricing and default probabilities reflect this response.
+
+With a specified premerger outside-share distribution, `debt_fit()` can fit one or two markets with
 partially observed margins. The two-market fit solves each owner's pricing
 equations jointly. The [debt guide](vignettes/debt-default-merger.Rmd) applies
 this to Atlantic City slots and table games. More than two markets or an

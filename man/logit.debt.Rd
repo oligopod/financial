@@ -38,7 +38,7 @@ logit.debt(
 be between 0 and 1.}
 
 \item{margins}{A length k vector of product margins in proportions
-(bounded between 0 and 1). Use \code{NA} for unobserved margins in one or two markets with a fixed outside-share law.}
+(bounded between 0 and 1). Use \code{NA} for unobserved margins in one or two markets with a specified premerger outside-share distribution.}
 
 \item{ownerPre}{A length k vector whose values indicate which firm
 produced a product pre-merger.}
@@ -66,7 +66,7 @@ one, this also equals the size of the market.
 The default assigns one unit to each market.}
 
 \item{density}{A length 1 vector equal to either \code{"beta"} (default) or
-\code{"uniform"}. If \code{"beta"}, the calibration routine assumes firm outside
+\code{"uniform"}. If \code{"beta"}, the calibration routine assumes premerger outside
 shares are sampled from a \link[stats:Beta]{stats::Beta} distribution and uses margin
 information to calibrate \code{shape1} and \code{shape2}. If \code{"uniform"}, then
 \code{shape1 = shape2 = 1}.}
@@ -140,11 +140,14 @@ Using product prices, quantity shares, and observed product margins, \code{logit
 coefficient and product mean valuations in a Logit demand model, subject
 to a firm-level debt/limited-liability default threshold. \code{logit.debt}
 then uses these calibrated parameters to simulate a merger between two
-firms.
+firms. The Beta or uniform distribution describes outside shares
+at fitted premerger prices. Each market has a common random outside
+utility. The distribution of that utility stays fixed while prices,
+outside shares and each owner's solvency boundary can change.
 }
 \section{Calibration inputs}{
 
-With one market and a fixed outside-share law, each owner earns a common
+With one market and a specified premerger outside-share distribution, each owner earns a common
 dollar markup across its products. One observed margin identifies the
 price coefficient when the other firms admit solvent, nonnegative-cost
 solutions. With several reported margins, calibration minimizes squared

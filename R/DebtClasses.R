@@ -18,7 +18,7 @@
 #' @slot debtPost A length k vector of post-merger debt payments. Default is
 #'   `debtPre`.
 #' @slot density A length-1 character vector, either `"beta"` (default) or
-#'   `"uniform"`. If `"beta"`, the calibration routine assumes firm outside
+#'   `"uniform"`. If `"beta"`, the calibration routine assumes premerger outside
 #'   shares are sampled from a [stats::Beta] distribution and uses margin
 #'   information to calibrate `shape1`/`shape2`. If `"uniform"`, then
 #'   `shape1 = shape2 = 1`.
@@ -29,7 +29,7 @@
 #'   The final 2 elements are starting values for `shape1` and `shape2` of
 #'   the [stats::Beta] distribution.
 #' @slot shareOutParm A length-2 numeric vector of Beta `shape1`/`shape2`
-#'   parameters governing the outside-share default threshold. `NA` (the
+#'   parameters for outside shares at fitted premerger prices. `NA` (the
 #'   default) triggers calibration via moment matching in `calcSlopes`.
 #' @slot control.cub A list of [cubature::cubintegrate()] control parameters
 #'   used for the multi-market, non-uniform-density outside-share

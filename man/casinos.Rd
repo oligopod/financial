@@ -40,7 +40,7 @@ merging properties have assumed slot margins of one, reflecting
 approximately zero slot marginal costs. Six other slot margins and the
 table game margin for Bally's are unavailable. The Atlantic City example in
 \code{vignette("debt-default-merger", package = "financial")} fits these
-inputs directly with independent uniform outside shares and compares the
+inputs directly with independent uniform premerger outside shares and compares the
 resulting merger forecasts with Table 5.
 
 Reweighting the property-level price changes in Table 5 using prices from

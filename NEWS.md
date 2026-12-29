@@ -1,3 +1,12 @@
+# financial 0.2.0.9011
+
+- Debt simulations now hold the distribution of outside utility fixed.
+  The Beta or uniform distribution describes outside shares at fitted
+  premerger prices. Previously the same share distribution was imposed
+  after a price change. Postmerger prices and default risks can change.
+  Refit saved models to refresh stored prices and diagnostics.
+  Premerger calibration and bank models are unchanged.
+
 # financial 0.2.0.9010
 
 - Keep prices, shares, ownership, cost changes and market identifiers

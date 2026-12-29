@@ -30,7 +30,7 @@ An updated \code{DebtFit}.
 }
 \description{
 Re-solve one ownership/payment exposure scenario under the calibrated demand
-and Beta outside-share law. \code{simulate()} returns a \code{DebtFit} with price and
+and unchanged distribution of outside utility. \code{simulate()} returns a \code{DebtFit} with price and
 default/survival diagnostics; \code{simulate_steps()} and \code{respecify()} deliberately
 error because sequential paths and primitive respecification are unsupported.
 The diagnostics use post-minus-pre differences, with missing comparisons for

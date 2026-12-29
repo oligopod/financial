@@ -15,7 +15,7 @@
 #'   be between 0 and 1.
 #' @param prices A length k vector of product prices.
 #' @param margins A length k vector of product margins in proportions
-#'   (bounded between 0 and 1). Use `NA` for unobserved margins in one or two markets with a fixed outside-share law.
+#'   (bounded between 0 and 1). Use `NA` for unobserved margins in one or two markets with a specified premerger outside-share distribution.
 #' @param ownerPre A length k vector whose values indicate which firm
 #'   produced a product pre-merger.
 #' @param ownerPost A length k vector whose values indicate which firm
@@ -35,7 +35,7 @@
 #'   one, this also equals the size of the market.
 #'   The default assigns one unit to each market.
 #' @param density A length 1 vector equal to either `"beta"` (default) or
-#'   `"uniform"`. If `"beta"`, the calibration routine assumes firm outside
+#'   `"uniform"`. If `"beta"`, the calibration routine assumes premerger outside
 #'   shares are sampled from a [stats::Beta] distribution and uses margin
 #'   information to calibrate `shape1` and `shape2`. If `"uniform"`, then
 #'   `shape1 = shape2 = 1`.
@@ -69,7 +69,7 @@
 #' @param control.equ A list of [BB::BBsolve()] control parameters passed to
 #'   the non-linear equation solver (the `calcPrices` method).
 #' @section Calibration inputs:
-#' With one market and a fixed outside-share law, each owner earns a common
+#' With one market and a specified premerger outside-share distribution, each owner earns a common
 #' dollar markup across its products. One observed margin identifies the
 #' price coefficient when the other firms admit solvent, nonnegative-cost
 #' solutions. With several reported margins, calibration minimizes squared
@@ -95,7 +95,10 @@
 #' coefficient and product mean valuations in a Logit demand model, subject
 #' to a firm-level debt/limited-liability default threshold. `logit.debt`
 #' then uses these calibrated parameters to simulate a merger between two
-#' firms.
+#' firms. The Beta or uniform distribution describes outside shares
+#' at fitted premerger prices. Each market has a common random outside
+#' utility. The distribution of that utility stays fixed while prices,
+#' outside shares and each owner's solvency boundary can change.
 #'
 #' @return `logit.debt` returns an instance of class
 #'   \code{\linkS4class{LogitDebt}}.
@@ -142,7 +145,7 @@ logit.debt <- function(prices, shares, margins,
     }
     if (any(missing_margin) && (all(missing_margin) || anyNA(shareOutParm) ||
         length(unique(marketID)) > 2L)) {
-        .debt_stop("equilibrium_failure", paste0("partial margins require one or two markets, a fixed outside-share law, ",
+        .debt_stop("equilibrium_failure", paste0("partial margins require one or two markets, a specified premerger outside-share distribution, ",
             "and at least one observed margin; missing product positions: ",
             paste(which(missing_margin), collapse = ", ")))
     }
@@ -277,7 +280,7 @@ debt_fit <- function(...) {
 #' `simulate()`/`simulate_steps()`/`respecify()` for `DebtFit`
 #'
 #' Re-solve one ownership/payment exposure scenario under the calibrated demand
-#' and Beta outside-share law. `simulate()` returns a `DebtFit` with price and
+#' and unchanged distribution of outside utility. `simulate()` returns a `DebtFit` with price and
 #' default/survival diagnostics; `simulate_steps()` and `respecify()` deliberately
 #' error because sequential paths and primitive respecification are unsupported.
 #' The diagnostics use post-minus-pre differences, with missing comparisons for
@@ -323,7 +326,7 @@ debt_fit <- function(...) {
 #' @rdname DebtFit-lifecycle
 NULL
 
-# Compare the probability of insolvency under the same outside-share law.
+# Compare the probability of insolvency under the same distribution of outside utility.
 # A firm absent from one ownership structure has no risk for that stage.
 .debt_uncertainty_delta <- function(model) {
     pre <- .debt_shares(model, TRUE, risk = TRUE)

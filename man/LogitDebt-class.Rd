@@ -31,7 +31,7 @@ summed by owner. Use zero when another row carries the entire payment.}
 \code{debtPre}.}
 
 \item{\code{density}}{A length-1 character vector, either \code{"beta"} (default) or
-\code{"uniform"}. If \code{"beta"}, the calibration routine assumes firm outside
+\code{"uniform"}. If \code{"beta"}, the calibration routine assumes premerger outside
 shares are sampled from a \link[stats:Beta]{stats::Beta} distribution and uses margin
 information to calibrate \code{shape1}/\code{shape2}. If \code{"uniform"}, then
 \code{shape1 = shape2 = 1}.}
@@ -45,7 +45,7 @@ The final 2 elements are starting values for \code{shape1} and \code{shape2} of
 the \link[stats:Beta]{stats::Beta} distribution.}
 
 \item{\code{shareOutParm}}{A length-2 numeric vector of Beta \code{shape1}/\code{shape2}
-parameters governing the outside-share default threshold. \code{NA} (the
+parameters for outside shares at fitted premerger prices. \code{NA} (the
 default) triggers calibration via moment matching in \code{calcSlopes}.}
 
 \item{\code{control.cub}}{A list of \code{\link[cubature:cubintegrate]{cubature::cubintegrate()}} control parameters
