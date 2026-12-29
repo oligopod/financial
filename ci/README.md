@@ -16,8 +16,7 @@ selected commit and records requested/resolved identity and package hashes
 without changing source Git state. Hosted CI exposes the same certification
 mode and SHA input.
 
-Missing `cubature` prevents package-level verification; standalone accounting
-or Beta-integral checks do not certify the full package.
+Run the package tests to verify both debt and banking calculations.
 
 ## Debt parity and legacy fixtures
 

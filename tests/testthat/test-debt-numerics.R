@@ -44,16 +44,34 @@ test_that("A: solvent moments match independent clipped double integrals and foc
     expect_equal(z$h[1] / z$g[1], 2 / 6, tolerance = 1e-7)
 })
 
-test_that("A: three-market uniform cubature matches an independent simplex identity", {
+test_that("A: three-market uniform integration matches an independent simplex identity", {
     # sum(U)<1 has probability 1/6. On this simplex E[U_i]=1/4,
     # E[U_i^2]=1/10, hence g=1/8 and h=1/40 for each market.
-    z <- moments(rep(1, 3), 2, c(1, 1),
-        control = list(method = "hcubature", maxEval = 1e6))
-    expect_equal(z$g, rep(1 / 8, 3), tolerance = 1e-7)
-    expect_equal(z$h, rep(1 / 40, 3), tolerance = 1e-7)
-    expect_error(moments(rep(1, 3), 2.1, c(2.3, 3.7),
-        control = list(method = "hcubature", maxEval = 1)),
+    z <- moments(rep(1, 3), 2, c(1, 1))
+    expect_equal(z$g, rep(1 / 8, 3), tolerance = 1e-9)
+    expect_equal(z$h, rep(1 / 40, 3), tolerance = 1e-9)
+    # An unattainable accuracy fails explicitly rather than returning a guess.
+    expect_error(moments(rep(1, 3), 2.1, c(2.3, 3.7), control = list(relTol = 1e-300, absTol = 0)),
         class = "financial_integration_failure")
+    expect_error(moments(rep(1, 3), 2, c(1, 1), control = list(relTol = -1)),
+        class = "financial_integration_failure")
+})
+
+test_that("A: cubature settings are ignored with one warning; explicit tolerances are honored", {
+    rule <- financial:::.debt_rule
+    old <- rule$warned
+    rule$warned <- FALSE
+    on.exit(rule$warned <- old)
+    expect_warning(moments(rep(1, 3), 2, c(1, 1), control = list(method = "hcubature")),
+        "control.cub method, nVec and maxEval are ignored")
+    expect_silent(moments(rep(1, 3), 2, c(1, 1), control = list(method = "hcubature")))
+    # The class prototype stored in saved fits is read as unset.
+    rule$warned <- FALSE
+    expect_silent(moments(c(3, 7), 5, c(4, 40), control = list(method = "pcubature",
+        nVec = 1024L, relTol = 1e-5, absTol = 2e-5, maxEval = 10^6)))
+    expect_equal(financial:::.debt_integration_tolerance(list(relTol = 1e-5), 2L)[["rel"]], 1e-5)
+    expect_equal(financial:::.debt_integration_tolerance(list(relTol = 1e-6), 2L)[["rel"]], 1e-6)
+    expect_equal(financial:::.debt_integration_tolerance(list(), 4L)[["rel"]], 1e-7)
 })
 
 test_that("A: undefined conditioning and invalid economics cannot become zero share roots", {

@@ -50,59 +50,45 @@ NULL
     stats::plogis(stats::qlogis(pmin(1, pmax(0, x))) + shift)
 }
 
-# Return a vectorized integral up to a cutoff in U. For G the integrand
-# is 1-V, for H it is V(1-V). Expand the denominator in powers of t*Z,
-# Z = U for B increasing and 1-U for B decreasing. The coefficients of
-# (1-t*Z)^(-1) and (1-t*Z)^(-2) are 1 and k+1 respectively. Each term
-# is a positive incomplete Beta moment, even near the solvent boundary.
+# Partial moments up to a premerger cutoff in U; see .debt_focal_table().
+# For G the integrand is 1-V, for H it is V(1-V).
 .debt_partial_moment <- function(shape, shift, h) {
-    a <- shape[1]
-    b <- shape[2]
-    if (shift == 0) {
-        fun <- if (h) beta_h_focal_integral else beta_g_focal_integral
-        return(function(x) fun(x, a, b))
+    table <- .debt_focal_table(shape, shift, few = TRUE)
+    column <- if (h) "h" else "g"
+    function(x) unname(table(x)[, column])
+}
+
+# Integration tolerances. The class prototype stored in every model
+# (pcubature, relTol 1e-5, absTol 2e-5) predates these rules and is read as
+# "unset", so existing fits keep the default accuracy. Explicit values are
+# honored. The quadrature is deterministic, so cubature settings no longer apply.
+.debt_integration_tolerance <- function(control, n) {
+    legacy <- list(method = "pcubature", nVec = 1024L, relTol = 1e-5, absTol = 2e-5, maxEval = 10^6)
+    # Only the complete historical prototype denotes an unset control.
+    # A caller can request either of its tolerances explicitly.
+    if (identical(control, legacy)) control <- list()
+    explicit <- function(field) !is.null(control[[field]])
+    if (any(vapply(c("method", "nVec", "maxEval"), explicit, logical(1))) && !isTRUE(.debt_rule$warned)) {
+        .debt_rule$warned <- TRUE
+        warning("control.cub method, nVec and maxEval are ignored: debt moments use fixed ",
+                "Gauss-Kronrod panels (one or two markets) or FFT convolution (three or more). ",
+                "Use relTol and absTol to set accuracy.", call. = FALSE)
     }
-    t <- -expm1(-abs(shift))
-    if (t > .9) {
-        # For large shifts integrate in logit(U), where the Beta density
-        # including the Jacobian is U^a (1-U)^b / Beta(a,b). Split around
-        # the mode and at V = 1/2 to resolve both transitions.
-        mode <- log(a) - log(b)
-        width <- 8 * min(1, sqrt(1/a + 1/b))
-        breaks <- c(-Inf, mode + c(-width, 0, width), shift, 0)
-        density <- function(y) {
-            log_mass <- a * stats::plogis(y, log.p = TRUE) +
-                b * stats::plogis(-y, log.p = TRUE) - lbeta(a, b)
-            exp(log_mass) * stats::plogis(shift - y) *
-                if (h) stats::plogis(y - shift) else 1
-        }
-        return(function(x) vapply(x, function(limit) {
-            if (limit <= 0) return(0)
-            upper <- stats::qlogis(min(1, limit))
-            edges <- sort(unique(c(breaks[breaks < upper], upper)))
-            sum(vapply(seq_len(length(edges) - 1L), function(i)
-                tryCatch(stats::integrate(density, edges[i], edges[i + 1L],
-                    rel.tol = 1e-10, abs.tol = 1e-14, subdivisions = 500L)$value,
-                    error = function(e) .debt_stop("integration_failure", conditionMessage(e))),
-                numeric(1)))
-        }, numeric(1)))
+    rel <- if (explicit("relTol")) control$relTol else if (n >= 3L) 1e-7 else 1e-9
+    abs <- if (explicit("absTol")) control$absTol else 1e-14
+    if (!is.numeric(rel) || !is.numeric(abs) || length(rel) != 1L || length(abs) != 1L || !is.finite(rel) || rel <= 0 ||
+        !is.finite(abs) || abs < 0) {
+        .debt_stop("integration_failure", "invalid integration tolerances")
     }
-    # The relative remainder for H is at most (K+2)*t^(K+1).
-    k <- 0:ceiling(log(1e-17) / log(t))
-    aa <- a + h + k * (shift > 0)
-    bb <- b + 1 + k * (shift < 0)
-    coef <- t^k * exp(lbeta(aa, bb) - lbeta(a, b))
-    if (h || shift < 0) coef <- coef * exp(-abs(shift))
-    if (h) coef <- coef * (k + 1)
-    function(x) {
-        terms <- coef * stats::pbeta(rep(x, each = length(k)), aa, bb)
-        colSums(matrix(terms, nrow = length(k)))
-    }
+    c(rel = unname(rel), abs = unname(abs))
 }
 
 # Integrate E[(1-V_m) 1{profit >= debt}] and its V_m-weighted counterpart.
 # All solvent boundaries use current shares, all probabilities use the
 # calibrated premerger distribution. Every market retains its own moments.
+# One market is closed form; two markets use fixed Gauss-Kronrod panels
+# (.debt_two_market_moments); three or more use an FFT leave-one-out
+# convolution (.debt_convolution_moments).
 .debt_survival_moments <- function(profit, debt, shape, focal = 1L, control = list(),
                                    risk = FALSE, log_ratio = numeric(length(profit))) {
     n <- length(profit)
@@ -116,8 +102,7 @@ NULL
     }
     if (length(log_ratio) != n || any(!is.finite(log_ratio)))
         .debt_stop("equilibrium_failure", "invalid market utility change")
-    cdf <- function(v, i) stats::pbeta(.debt_shift(v, log_ratio[i]), shape[1], shape[2])
-    draw <- function(p, i) .debt_shift(stats::qbeta(p, shape[1], shape[2]), -log_ratio[i])
+    tolerance <- .debt_integration_tolerance(control, n)
     # No default occurs with zero debt and nonnegative conditional profits,
     # but the unconditional pricing moments still move with prices.
     if (debt == 0 && all(profit >= 0)) {
@@ -128,6 +113,41 @@ NULL
     }
     if (sum(pmax(profit, 0)) <= debt) {
         .debt_stop("zero_survival", "default conditioning has zero solvent probability")
+    }
+    # A zero-profit coordinate is independent of the solvent event. Integrate
+    # only the active dimensions and scale the other moments by survival
+    # directly, since 1 - default can round away a small positive mass.
+    if (any(profit == 0)) {
+        active <- which(profit != 0)
+        a <- profit[active]
+        lr <- log_ratio[active]
+        axis <- match(focal, active, nomatch = which.max(a))
+        if (a[axis] <= 0) axis <- which.max(a)
+        if (risk) {
+            ans <- .debt_survival_moments(a, debt, shape, axis, control, TRUE, lr)
+            ans["threshold"] <- NA_real_
+            return(ans)
+        }
+        z <- .debt_survival_moments(a, debt, shape, axis, control, FALSE, lr)
+        survival <- if (length(a) == 1L) {
+            .debt_logit_cdf(log(a - debt) - log(debt) + lr, shape)
+        } else if (length(a) == 2L) {
+            .debt_two_market_moments(a, debt, shape, lr, axis, TRUE,
+                tolerance[["rel"]], tolerance[["abs"]])
+        } else {
+            .debt_many_market_moments(a, debt, shape, lr, TRUE,
+                tolerance[["rel"]], 0)
+        }
+        if (!is.finite(survival) || survival <= 0 || survival > 1 + 1e-12)
+            .debt_stop("integration_failure", "unresolved active-market survival")
+        full <- .debt_survival_moments(profit[-active], 0, shape, log_ratio = log_ratio[-active])
+        g <- h <- numeric(n)
+        g[active] <- z$g
+        h[active] <- z$h
+        g[-active] <- full$g * survival
+        h[-active] <- full$h * survival
+        if (any(g <= 0)) .debt_stop("integration_failure", "unresolved inactive-market moments")
+        return(list(g = g, h = h))
     }
     if (!risk && n == 2L && all(log_ratio == 0) && all(shape == 1) && all(profit >= 0)) {
         # Integrate over the solvent part of the uniform unit square. At
@@ -156,141 +176,36 @@ NULL
         cutoff <- (profit[1] - debt) / profit[1]
         # Work with the smaller tail to avoid rounding a boundary to one.
         log_odds <- log(debt) - log(profit[1] - debt) - log_ratio
-        default <- if (log_odds <= 0)
-            stats::pbeta(stats::plogis(log_odds), shape[2], shape[1]) else
-            stats::pbeta(stats::plogis(-log_odds), shape[1], shape[2], lower.tail = FALSE)
+        default <- .debt_logit_cdf(-log_odds, shape, lower.tail = FALSE)
         return(c(threshold = unname(cutoff), default = unname(default)))
     }
-    # Multiple markets share one debt payment. Integrate the probability
-    # of the solvent region, without the sales weights used for pricing.
-    dim_out <- if (risk) 1L else 2L * n
     axis <- if (profit[focal] > 0) focal else which.max(profit)
-    other <- setdiff(seq_len(n), axis)
-    if (!risk) {
-        partial_g <- .debt_partial_moment(shape, log_ratio[axis], FALSE)
-        partial_h <- .debt_partial_moment(shape, log_ratio[axis], TRUE)
-    }
-    integrand <- function(probability) {
-        weight <- 1
-        if (all(profit >= 0)) {
-            # Map the integration cube into the solvent support. A generic
-            # cubature rule can otherwise miss an entire small simplex and
-            # return a falsely exact zero. The conditional probability limits
-            # supply the Jacobian of this triangular transformation.
-            remaining <- sum(profit) - debt
-            u <- numeric(length(other))
-            for (j in seq_along(other)) {
-                limit <- if (profit[other[j]] == 0) 1 else
-                    max(0, min(1, remaining / profit[other[j]]))
-                probability_limit <- cdf(limit, other[j])
-                weight <- weight * probability_limit
-                u[j] <- draw(probability[j] * probability_limit, other[j])
-                remaining <- remaining - profit[other[j]] * u[j]
-            }
-            cutoff <- remaining / profit[axis]
-        } else {
-            u <- draw(probability, other)
-            cutoff <- (sum(profit) - debt - sum(u * profit[other])) / profit[axis]
-        }
-        cutoff <- .debt_shift(cutoff, log_ratio[axis])
-        if (risk) return(weight * stats::pbeta(cutoff, shape[1], shape[2]))
-        g <- h <- numeric(n)
-        g[axis] <- partial_g(cutoff)
-        h[axis] <- partial_h(cutoff)
-        survival <- stats::pbeta(cutoff, shape[1], shape[2])
-        g[other] <- (1 - u) * survival
-        h[other] <- u * g[other]
-        c(g, h) * weight
-    }
     if (n == 1L) {
-        value <- integrand(numeric())
+        y <- log(profit - debt) - log(debt) + log_ratio
+        value <- .debt_focal_table(shape, log_ratio, few = TRUE)(stats::plogis(y), y)
+        g <- value[, "g"]
+        h <- value[, "h"]
     } else {
-        rel <- if (is.null(control$relTol)) 1e-9 else min(control$relTol, 1e-8)
-        abs <- if (is.null(control$absTol)) 1e-11 else min(control$absTol, 1e-10)
-        if (!is.finite(rel) || rel <= 0 || !is.finite(abs) || abs < 0) {
-            .debt_stop("integration_failure", "invalid integration tolerances")
-        }
-        if (n == 2L) {
-            # Split where the analytic cutoff crosses zero and one. Without
-            # support-aware splitting an adaptive rule can see only zeros.
-            probability_limit <- 1
-            if (all(profit >= 0) && profit[other] > 0) {
-                limit <- min(1, (sum(profit) - debt) / profit[other])
-                probability_limit <- cdf(limit, other)
-                if (probability_limit <= 0)
-                    .debt_stop("integration_failure", "unresolved solvent support")
-            }
-            boundaries <- if (all(shape == 1)) c(0, 1) else c(0, .01, .1, .5, .9, .99, 1)
-            if (profit[other] != 0) {
-                crossing <- (sum(profit) - debt - c(0, profit[axis])) / profit[other]
-                crossing <- crossing[crossing > 0 & crossing < 1]
-                boundaries <- sort(unique(c(boundaries,
-                    pmin(1, cdf(crossing, other) / probability_limit))))
-            }
-            value <- numeric(dim_out)
-            for (k in seq_len(length(boundaries) - 1L)) {
-                if (boundaries[k + 1L] <= boundaries[k]) next
-                for (j in seq_along(value)) {
-                    result <- tryCatch(stats::integrate(function(z) {
-                        u <- draw(z * probability_limit, other)
-                        cutoff <- (sum(profit) - debt - profit[other] * u) / profit[axis]
-                        cutoff <- .debt_shift(cutoff, log_ratio[axis])
-                        market <- if (j <= n) j else j - n
-                        if (risk) {
-                            moment <- stats::pbeta(cutoff, shape[1], shape[2])
-                        } else if (market == axis) {
-                            moment <- if (j <= n) partial_g(cutoff) else
-                                partial_h(cutoff)
-                        } else {
-                            moment <- (1 - u) * stats::pbeta(cutoff, shape[1], shape[2])
-                            if (j > n) moment <- moment * u
-                        }
-                        moment * probability_limit
-                    }, boundaries[k], boundaries[k + 1L], rel.tol = rel,
-                        abs.tol = abs, subdivisions = 1000L, stop.on.error = FALSE),
-                        error = function(e) .debt_stop("integration_failure", conditionMessage(e)))
-                    if (!(result$message == "OK" || grepl("roundoff error", result$message, fixed = TRUE)) ||
-                        !is.finite(result$value) ||
-                        !is.finite(result$abs.error) ||
-                        result$abs.error > max(abs, rel * abs(result$value))) {
-                        .debt_stop("integration_failure", paste0("outside-share quadrature failed its error bound: ",
-                            result$message, "; error = ", result$abs.error))
-                    }
-                    value[j] <- value[j] + result$value
-                }
-            }
+        value <- if (n == 2L) {
+            .debt_two_market_moments(profit, debt, shape, log_ratio, axis, risk,
+                tolerance[["rel"]], tolerance[["abs"]])
         } else {
-            # fDim rows and one column per vectorized cubature sample.
-            result <- tryCatch(cubature::cubintegrate(function(x) {
-                x <- matrix(x, nrow = n - 1L)
-                matrix(vapply(seq_len(ncol(x)), function(i) integrand(x[, i]),
-                              numeric(dim_out)), nrow = dim_out)
-            }, lower = rep(0, n - 1L), upper = rep(1, n - 1L), fDim = dim_out,
-                nVec = if (is.null(control$nVec)) 1024L else control$nVec,
-                method = if (is.null(control$method)) "hcubature" else control$method,
-                relTol = rel, absTol = abs,
-                maxEval = if (is.null(control$maxEval)) 1e6 else control$maxEval),
-                error = function(e) .debt_stop("integration_failure", conditionMessage(e)))
-            value <- result$integral
-            if (length(value) != dim_out || any(!is.finite(value)) ||
-                any(!is.finite(result$error)) ||
-                any(result$error > pmax(abs, rel * abs(value))) ||
-                (!is.null(result$returnCode) && result$returnCode != 0)) {
-                .debt_stop("integration_failure", "outside-share cubature failed its error bound")
-            }
+            .debt_many_market_moments(profit, debt, shape, log_ratio, risk,
+                tolerance[["rel"]], tolerance[["abs"]])
         }
+        if (risk) {
+            if (!is.finite(value) || value < -tolerance[["abs"]] - 1e-12 ||
+                value > 1 + tolerance[["abs"]] + 1e-12)
+                .debt_stop("integration_failure", "invalid joint survival probability")
+            return(c(threshold = NA_real_, default = max(0, min(1, 1 - value))))
+        }
+        g <- value$g
+        h <- value$h
     }
-    if (risk) {
-        if (!is.finite(value) || value < -abs || value > 1 + abs)
-            .debt_stop("integration_failure", "invalid joint survival probability")
-        return(c(threshold = NA_real_, default = max(0, min(1, 1 - value))))
-    }
-    g <- value[seq_len(n)]
-    h <- value[n + seq_len(n)]
-    if (any(!is.finite(value)) || any(g <= 0) || any(h < 0) || any(h > g)) {
+    if (any(!is.finite(c(g, h))) || any(g <= 0) || any(h < 0) || any(h > g)) {
         .debt_stop("integration_failure", "positive solvent mass could not be resolved numerically")
     }
-    list(g = g, h = h)
+    list(g = unname(g), h = unname(h))
 }
 
 # Refine the joint fit on comparable scales. A small change in the raw
@@ -704,35 +619,61 @@ setMethod(
             return(thisFOC / unit)
         }
 
+        # Each solve starts from the coarsest quadrature; moments may refine it.
+        .debt_rule$level <- 0L
+
         # Validate the initial economic state before invoking a solver, which
         # otherwise can interpret missing firm shares as a zero residual.
         initial <- FOC(priceStart)
         if (any(!is.finite(initial))) {
             .debt_stop("equilibrium_failure", "non-finite initial price residual")
         }
-        ## Find price changes that set FOCs equal to 0
-        minResult <- BB::BBsolve(priceStart, FOC, quiet = TRUE, control = object@control.equ, ...)
-
-        residual <- FOC(minResult$par)
+        # A trial price can leave a firm without solvent states, where its
+        # conditional shares are undefined. BB::dfsane aborts the whole run on
+        # an error or NaN, so it receives a large finite residual and its line
+        # search backtracks. nleqslv treats non-finite values in its line search
+        # as a failed step. The returned equilibrium is verified below with the
+        # undecorated residual.
+        trial <- function(infeasible) function(priceCand) {
+            tryCatch(FOC(priceCand),
+                financial_zero_survival = function(e) rep(infeasible, length(priceCand)),
+                financial_integration_failure = function(e) rep(infeasible, length(priceCand)))
+        }
         tol <- object@control.equ$tol
         if (is.null(tol)) tol <- 1e-7
         tol <- min(tol, 1e-7)
+        control <- object@control.equ
+        # Nelder-Mead pre-search costs ~100 residual evaluations per solve and is
+        # off unless requested explicitly; the antitrust default c(TRUE, FALSE)
+        # is read as unset. dfsane stops on the root-mean-square residual, so
+        # scale its tolerance to imply the maximum-norm check below.
+        if (is.null(control$NM) || identical(control$NM, c(TRUE, FALSE))) control$NM <- FALSE
+        control$tol <- tol / sqrt(length(priceStart))
+        ## Find price changes that set FOCs equal to 0
+        minResult <- BB::BBsolve(priceStart, trial(1e10), quiet = TRUE, control = control, ...)
+
+        residual <- FOC(minResult$par)
+        polish <- ""
         if (all(is.finite(residual)) && max(abs(residual)) > tol) {
-            refined <- tryCatch(nleqslv::nleqslv(minResult$par, FOC,
+            refined <- tryCatch(nleqslv::nleqslv(minResult$par, trial(NaN),
                 method = "Newton", control = list(ftol = tol * .1, maxit = 500)),
-                error = function(e) NULL)
-            if (!is.null(refined) && all(is.finite(refined$fvec)) &&
-                max(abs(refined$fvec)) < max(abs(residual))) {
+                error = function(e) e)
+            if (inherits(refined, "error")) {
+                polish <- paste0("; Newton polish failed: ", conditionMessage(refined))
+            } else if (all(is.finite(refined$fvec)) &&
+                       max(abs(refined$fvec)) < max(abs(residual))) {
                 minResult$par <- refined$x
                 residual <- FOC(refined$x)
                 minResult$convergence <- if (refined$termcd == 1L) 0L else 1L
+            } else {
+                polish <- paste0("; Newton polish did not improve: ", refined$message)
             }
         }
         if (minResult$convergence != 0 || any(!is.finite(minResult$par)) ||
             any(!is.finite(residual)) || max(abs(residual)) > tol) {
             .debt_stop("equilibrium_failure", paste0(
                 "price solver did not verify a finite equilibrium: ", minResult$message,
-                "; residual = ", max(abs(residual))))
+                "; residual = ", max(abs(residual)), polish))
         }
 
         if (isMax) {

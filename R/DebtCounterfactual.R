@@ -132,9 +132,13 @@
 #' of both price slopes. More than two markets or an estimated outside-share
 #' law require complete margins.
 #'
-#' @param control.cub A list of [cubature::cubintegrate()] control
-#'   parameters used for the multi-market, non-uniform-density outside-share
-#'   integration.
+#' @param control.cub A list of integration tolerances for the solvency
+#'   moments: `relTol` (relative; default `1e-9` for one or two markets and
+#'   `1e-7` for three or more) and `absTol` (absolute; default `1e-14`).
+#'   Two markets use fixed Gauss-Kronrod panels and three or more an FFT
+#'   convolution, so cubature settings (`method`, `nVec`, `maxEval`) are
+#'   ignored. The full legacy default list is read as unset.
+#'   FFT pricing requires relative accuracy even for tiny moments.
 #' @param labels A k-length vector of labels. Default is
 #'   `paste(ownerPre, productID, marketID, sep = ":")`.
 #' @param ... Additional options to feed to the [BB::BBsolve()] optimizer
@@ -341,7 +345,8 @@ debt_fit <- function(...) {
         diagnostics = list(
             status = "completed",
             model_class = "LogitDebt",
-            density = model@density
+            density = model@density,
+            integration = .debt_integration_report(model)
         )
     )
 }
@@ -505,9 +510,14 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     object@diagnostics$route <- "simulate"
     ## First-class uncertainty-delta output (ARCHITECTURE "Counterfactual
     ## uncertainty response"): how the merger changes each firm's default risk.
+    object@diagnostics$integration <- .debt_integration_report(model)
     object@diagnostics$uncertainty_delta <- tryCatch(
         .debt_uncertainty_delta(model),
-        error = function(e) list(error = conditionMessage(e))
+        error = function(e) {
+            warning("default-risk diagnostics could not be computed: ", conditionMessage(e),
+                    call. = FALSE)
+            list(error = conditionMessage(e))
+        }
     )
     object
 })

@@ -27,3 +27,4 @@
 ^_pkgdown\.yml$
 ^AGENTS\.md$
 ^data-raw$
+^tools$

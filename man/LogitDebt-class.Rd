@@ -48,9 +48,13 @@ the \link[stats:Beta]{stats::Beta} distribution.}
 parameters for outside shares at fitted premerger prices. \code{NA} (the
 default) triggers calibration via moment matching in \code{calcSlopes}.}
 
-\item{\code{control.cub}}{A list of \code{\link[cubature:cubintegrate]{cubature::cubintegrate()}} control parameters
-used for the multi-market, non-uniform-density outside-share
-integration.}
+\item{\code{control.cub}}{A list of integration tolerances for the solvency
+moments: \code{relTol} (relative; default \code{1e-9} for one or two markets and
+\code{1e-7} for three or more) and \code{absTol} (absolute; default \code{1e-14}).
+Two markets use fixed Gauss-Kronrod panels and three or more an FFT
+convolution, so cubature settings (\code{method}, \code{nVec}, \code{maxEval}) are
+ignored. The full legacy default list is read as unset.
+FFT pricing requires relative accuracy even for tiny moments.}
 }}
 
 \section{Extends}{
