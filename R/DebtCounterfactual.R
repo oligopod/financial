@@ -3,6 +3,10 @@
         anyNA(x) || any(!nzchar(trimws(as.character(x))))) {
         stop("Supply one nonblank ", field, " per row.", call. = FALSE)
     }
+    # The solver sorts native IDs but stores character keys for later updates.
+    if (anyDuplicated(as.character(unique(x)))) {
+        stop("Distinct ", field, " values must have distinct character IDs.", call. = FALSE)
+    }
     x
 }
 
@@ -481,6 +485,7 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     if (.debt_specified(model) && any(debtPost < 0))
         stop("Supply nonnegative debtPost for a specified model.")
     if (!is.null(ownerPost)) {
+        .debt_row_id(ownerPost, n, "ownerPost")
         nMarkets <- length(unique(model@marketID))
         if (nMarkets > 1L) {
             # Each fitted product occupies one consecutive block of markets.

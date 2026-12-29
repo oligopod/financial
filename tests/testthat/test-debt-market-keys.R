@@ -109,3 +109,12 @@ test_that("named market sizes provide one finite positive size per fitted market
     expect_error(fit_debt_market_keys(rows, focal = 3), "focal must identify a market")
     expect_error(fit_debt_market_keys(rows, focal = 1.5), "focal must identify a market")
 })
+
+test_that("distinct numeric keys cannot collapse in the stored character IDs", {
+    rows <- debt_market_key_case()$rows
+    aliases <- c(1, 1 + .Machine$double.eps)
+    expect_error(fit_debt_market_keys(transform(rows,
+        productID = rep(c(aliases, 3), each = 2))), "productID.*character")
+    expect_error(fit_debt_market_keys(transform(rows,
+        marketID = rep(aliases, 3))), "marketID.*character")
+})
