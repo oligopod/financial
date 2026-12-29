@@ -1,3 +1,24 @@
+# financial 0.2.0.9014
+
+- Debt models with three or more markets now solve. The solvency moments use
+  an FFT leave-one-out convolution with exact cell masses and a Richardson
+  error estimate, so every market is treated alike. Previously cubature at a
+  forced tolerance of 1e-9 failed its error bound or stalled from three markets.
+- Two markets use fixed Gauss-Kronrod panels in the logit of the premerger
+  outside share, split and graded at the solvency kinks. The rule is smooth in
+  prices and covers shifted outside utility, which previously disabled the
+  exact uniform path. Large shifts no longer nest adaptive integration.
+- `control.cub` sets `relTol` and `absTol`, which were previously clamped to at
+  most 1e-8 and 1e-10. Defaults are 1e-9 for one or two markets and 1e-7 for
+  three or more. Cubature settings are ignored with a warning, and values
+  stored by earlier versions are read as unset. Fits record the method and
+  achieved error in `diagnostics$integration`.
+- At trial prices without solvent states the price solver backtracks instead
+  of discarding the run and printing errors. Nelder-Mead pre-search is off
+  unless requested, and the stopping rule matches the maximum-norm check.
+  Failed Newton polishing and default-risk diagnostics are now reported.
+- Equilibria for one and two markets match the previous version to 1e-7.
+
 # financial 0.2.0.9013
 
 - Debt calibration matches named market sizes to market IDs. Unnamed sizes,

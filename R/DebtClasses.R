@@ -31,9 +31,12 @@
 #' @slot shareOutParm A length-2 numeric vector of Beta `shape1`/`shape2`
 #'   parameters for outside shares at fitted premerger prices. `NA` (the
 #'   default) triggers calibration via moment matching in `calcSlopes`.
-#' @slot control.cub A list of [cubature::cubintegrate()] control parameters
-#'   used for the multi-market, non-uniform-density outside-share
-#'   integration.
+#' @slot control.cub A list of integration tolerances for the solvency
+#'   moments: `relTol` (relative; default `1e-9` for one or two markets and
+#'   `1e-7` for three or more) and `absTol` (absolute; default `1e-14`).
+#'   Two markets use fixed Gauss-Kronrod panels and three or more an FFT
+#'   convolution, so cubature settings (`method`, `nVec`, `maxEval`) are
+#'   ignored. The values stored by earlier versions are read as unset.
 #'
 #' @section Extends:
 #' `LogitDebt`: Class `Logit`, directly. Class `Bertrand`, by class `Logit`,

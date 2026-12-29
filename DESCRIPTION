@@ -1,10 +1,10 @@
 Package: financial
 Type: Package
 Title: Counterfactual Analysis of Mergers, Default Risk, and Liquidity Pooling
-Version: 0.2.0.9013
+Version: 0.2.0.9014
 URL: https://oligopod.github.io/financial/, https://github.com/oligopod/financial
 BugReports: https://github.com/oligopod/financial/issues
-Date: 2026-12-23
+Date: 2026-12-29
 Authors@R: c(person("Charles", "Taragin", email = "ctaragin+antitrustr@gmail.com",
                   role = c("aut", "cre")))
 Maintainer: Charles Taragin <ctaragin+antitrustr@gmail.com>
@@ -31,6 +31,7 @@ Collate:
     'shared-beta-moments.R'
     'DebtClasses.R'
     'DebtPartialMarkets.R'
+    'DebtMoments.R'
     'DebtEquilibrium.R'
     'DebtCounterfactual.R'
     'DebtSpecification.R'
