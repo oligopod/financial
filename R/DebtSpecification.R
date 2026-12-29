@@ -19,41 +19,26 @@
             stop("Supply ", size, " finite numeric values for ", field, ".", call. = FALSE)
         x
     }
-    id <- function(x, field) {
-        if (!is.atomic(x) || !is.null(dim(x)) || length(x) != n ||
-            anyNA(x) || any(!nzchar(trimws(as.character(x)))))
-            stop("Supply one nonblank ", field, " per row.", call. = FALSE)
-        as.character(x)
-    }
-    marketID <- id(marketID, "marketID")
+    marketID <- as.character(.debt_row_id(marketID, n, "marketID"))
     markets <- sort(unique(marketID))
     k <- length(markets)
-    if (!n || n %% k != 0L) stop("Supply a complete product by market grid.")
-    ownerPre <- id(ownerPre, "ownerPre")
+    ownerPre <- as.character(.debt_row_id(ownerPre, n, "ownerPre"))
     if (missing(productID)) {
         if (k > 1L) stop("Supply productID for multiple markets.")
         productID <- as.character(seq_len(n))
     }
-    productID <- id(productID, "productID")
-    if (anyDuplicated(data.frame(productID, marketID)) ||
-        length(unique(productID)) * k != n)
-        stop("Supply each productID and marketID pair exactly once.")
-    if (any(ownerPre != ownerPre[match(productID, productID)]))
-        stop("Each productID must have the same ownerPre in every market.")
+    productID <- as.character(.debt_row_id(productID, n, "productID"))
+    .debt_check_grid(productID, marketID, ownerPre)
 
-    by_market <- function(x, field) {
-        x <- vector_input(x, k, field)
-        if (!is.null(names(x))) {
-            if (!setequal(names(x), markets)) stop("Name ", field, " by marketID.")
-            x <- x[markets]
-        }
-        unname(x)
+    alpha <- vector_input(parameters$alpha, k, "alpha")
+    if (!is.null(names(alpha))) {
+        if (!setequal(names(alpha), markets)) stop("Name alpha by marketID.")
+        alpha <- unname(alpha[markets])
     }
-    alpha <- by_market(parameters$alpha, "alpha")
-    size <- by_market(mktSize, "mktSize")
+    size <- .debt_market_size(mktSize, markets)
     shape <- vector_input(parameters$shareOutParm, 2L, "shareOutParm")
     if (any(alpha >= 0)) stop("Each alpha must be negative.")
-    if (any(size <= 0) || any(shape <= 0)) stop("mktSize and shareOutParm must be positive.")
+    if (any(shape <= 0)) stop("shareOutParm must be positive.")
 
     i <- order(ownerPre, productID, marketID)
     start <- unname(vector_input(prices, n, "prices")[i])
@@ -64,7 +49,7 @@
         stop("Use positive prices and nonnegative mcPre and debtPre.")
     if (any(start < cost)) stop("Starting prices must cover mcPre.")
     if (missing(labels)) labels <- paste(ownerPre, productID, marketID, sep = ":")
-    labels <- id(labels, "label")[i]
+    labels <- as.character(.debt_row_id(labels, n, "label"))[i]
 
     # Compute conditional shares and margins at the starting prices.
     # Replace them with their equilibrium values before returning the fit.

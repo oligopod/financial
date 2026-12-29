@@ -11,7 +11,8 @@
 \item{object}{A \code{DebtFit}.}
 
 \item{ownerPost}{A vector of nonblank post-merger owner IDs or \code{NULL} to
-reuse \code{object}'s currently fitted post-merger ownership.}
+reuse \code{object}'s currently fitted post-merger ownership. The post-merger
+owner of each product must be the same in every market.}
 
 \item{debtPost}{Optional post-merger product-row payment contributions,
 summed by post-merger owner; default reuses the currently fitted

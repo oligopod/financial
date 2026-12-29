@@ -1,3 +1,49 @@
+.debt_row_id <- function(x, n, field) {
+    if (!is.atomic(x) || !is.null(dim(x)) || length(x) != n ||
+        anyNA(x) || any(!nzchar(trimws(as.character(x))))) {
+        stop("Supply one nonblank ", field, " per row.", call. = FALSE)
+    }
+    # The solver sorts native IDs but stores character keys for later updates.
+    if (anyDuplicated(as.character(unique(x)))) {
+        stop("Distinct ", field, " values must have distinct character IDs.", call. = FALSE)
+    }
+    x
+}
+
+.debt_check_grid <- function(productID, marketID, ownerPre, ownerPost = ownerPre) {
+    n <- length(productID)
+    nMarkets <- length(unique(marketID))
+    if (!n || n %% nMarkets != 0L) {
+        stop("Supply a complete product by market grid.", call. = FALSE)
+    }
+    if (anyDuplicated(data.frame(productID, marketID)) ||
+        length(unique(productID)) * nMarkets != n) {
+        stop("Supply each productID and marketID pair exactly once.", call. = FALSE)
+    }
+    first <- match(productID, productID)
+    if (any(ownerPre != ownerPre[first])) {
+        stop("Each productID must have the same ownerPre in every market.", call. = FALSE)
+    }
+    if (any(ownerPost != ownerPost[first])) {
+        stop("Each productID must have the same ownerPost in every market.", call. = FALSE)
+    }
+}
+
+.debt_market_size <- function(mktSize, markets) {
+    if (!is.numeric(mktSize) || !is.null(dim(mktSize)) ||
+        length(mktSize) != length(markets) || any(!is.finite(mktSize))) {
+        stop("Supply ", length(markets), " finite numeric values for mktSize.", call. = FALSE)
+    }
+    if (!is.null(names(mktSize))) {
+        if (!setequal(names(mktSize), markets)) {
+            stop("Name mktSize by marketID, with one size per market.", call. = FALSE)
+        }
+        mktSize <- mktSize[markets]
+    }
+    if (any(mktSize <= 0)) stop("mktSize must be positive.", call. = FALSE)
+    unname(mktSize)
+}
+
 #' Merger simulation with debt
 #'
 #' `logit.debt()` calibrates consumer demand using Logit and then simulates
@@ -26,13 +72,16 @@
 #' @param debtPost a length k vector of post-merger debt payments. Default
 #'   equals `debtPre`.
 #' @param marketID A length k vector whose values indicate which market a
-#'   product is sold in.
+#'   product is sold in. Supply one row per product in every market. Each
+#'   product must have the same pre-merger owner across all markets, and
+#'   likewise the same post-merger owner across all markets.
 #' @param productID A length k vector whose values indicate a product's
 #'   identity. When omitted, occurrences are numbered within owner and market
 #'   in input order. Supply stable IDs for keyed simulations across fits.
 #'   Two-market partial fits require explicit matched IDs.
-#' @param mktSize A length m vector equal to market size. If shares sum to
-#'   one, this also equals the size of the market.
+#' @param mktSize A length m vector of positive market sizes. Names, when
+#'   supplied, must match each `marketID` exactly once. Unnamed values follow
+#'   sorted `marketID` order (numeric order for numbers and level order for factors).
 #'   The default assigns one unit to each market.
 #' @param density A length 1 vector equal to either `"beta"` (default) or
 #'   `"uniform"`. If `"beta"`, the calibration routine assumes premerger outside
@@ -42,8 +91,8 @@
 #' @param normIndex An integer specifying the product index against which
 #'   the mean values of all other products in a market are normalized, in
 #'   the fitted product order (sorted by pre-merger owner, product ID and market ID).
-#' @param focal An integer (default 1) indicating which market is the
-#'   "focal" market.
+#' @param focal An integer (default 1) indicating the focal market's position
+#'   in sorted `marketID` order.
 #' @param mcDelta A length k vector where each element equals the
 #'   proportional change in a downstream firm's product-level marginal costs
 #'   due to the merger. Default is 0, which assumes that the merger does not
@@ -53,7 +102,7 @@
 #' @param priceStart A length k vector of starting values used to solve for
 #'   downstream equilibrium prices. Default is the `prices` vector.
 #' @param parmsStart A length `m + 2` vector whose first `m` elements are
-#'   starting values for the price coefficients for each of the `m` markets.
+#'   starting values for the price coefficients in sorted `marketID` order.
 #'   The final 2 elements are starting values for `shape1` and `shape2` of
 #'   the [stats::Beta] distribution.
 #' @param shareOutParm A length-2 numeric vector of Beta `shape1`/`shape2`
@@ -137,6 +186,12 @@ logit.debt <- function(prices, shares, margins,
     density <- match.arg(density)
     if (missing(shareOutParm)) shareOutParm <- rep(NA_real_, 2)
     if (density == "uniform") shareOutParm <- rep(1, 2)
+    n <- length(prices)
+    marketID <- .debt_row_id(marketID, n, "marketID")
+    ownerPre <- .debt_row_id(ownerPre, n, "ownerPre")
+    ownerPost <- .debt_row_id(ownerPost, n, "ownerPost")
+    markets <- as.character(sort(unique(marketID)))
+    nMarkets <- length(markets)
     missing_margin <- is.na(margins) & !is.nan(margins)
     invalid <- !is.finite(margins) & !missing_margin
     if (any(invalid)) {
@@ -144,21 +199,33 @@ logit.debt <- function(prices, shares, margins,
             paste(which(invalid), collapse = ", ")))
     }
     if (any(missing_margin) && (all(missing_margin) || anyNA(shareOutParm) ||
-        length(unique(marketID)) > 2L)) {
+        nMarkets > 2L)) {
         .debt_stop("equilibrium_failure", paste0("partial margins require one or two markets, a specified premerger outside-share distribution, ",
             "and at least one observed margin; missing product positions: ",
             paste(which(missing_margin), collapse = ", ")))
     }
 
-    two_market_partial <- any(missing_margin) && length(unique(marketID)) == 2L
-    if (two_market_partial &&
-        (missing(productID) || length(prices) %% 2L != 0L)) {
+    two_market_partial <- any(missing_margin) && nMarkets == 2L
+    if (two_market_partial && missing(productID)) {
         .debt_stop("equilibrium_failure", "two-market partial calibration requires matched product IDs in both markets")
     }
 
+    owner_index <- match(ownerPre, sort(unique(ownerPre)))
+    market_index <- match(as.character(marketID), markets)
     if (missing(productID)) {
-        productID <- stats::ave(seq_along(prices), ownerPre, marketID, FUN = seq_along)
-        productID <- paste0(ownerPre, productID)
+        occurrence <- stats::ave(seq_along(prices), owner_index, market_index, FUN = seq_along)
+        productID <- paste0(ownerPre, occurrence)
+        # Keep historical IDs unless concatenation gives two owners the same ID.
+        if (any(ownerPre != ownerPre[match(productID, productID)])) {
+            productID <- paste(ownerPre, occurrence, sep = ":")
+        }
+    }
+    productID <- .debt_row_id(productID, n, "productID")
+    .debt_check_grid(productID, marketID, ownerPre, ownerPost)
+    mktSize <- .debt_market_size(mktSize, markets)
+    if (!is.numeric(focal) || length(focal) != 1L || !is.finite(focal) ||
+        focal < 1 || focal > nMarkets || focal != floor(focal)) {
+        stop("focal must identify a market in sorted marketID order.", call. = FALSE)
     }
 
     if (length(priceStart) != length(prices) || (!missing(labels) && length(labels) != length(prices))) {
@@ -171,18 +238,18 @@ logit.debt <- function(prices, shares, margins,
 
     if (missing(parmsStart)) {
         ## set starting value of alpha to average of single-product equilibrium margin
-        parmsStart <- with(mktData, tapply(-1 / (margins * prices * (1 - shares)), marketID, mean, na.rm = TRUE))
+        alpha_start <- with(mktData,
+            tapply(-1 / (margins * prices * (1 - shares)), market_index, mean, na.rm = TRUE))
         ## set starting values of shareOutParm to Beta(4,4)
-        parmsStart <- c(as.numeric(parmsStart), 4, 4)
+        parmsStart <- c(as.numeric(alpha_start), 4, 4)
     }
 
-    row_order <- with(mktData, order(ownerPre, productID, marketID))
+    product_index <- match(productID, sort(unique(productID)))
+    row_order <- order(owner_index, product_index, market_index)
     if (!missing(labels)) mktData$labels <- labels
     mktData <- mktData[row_order, ]
 
     if (missing(labels)) mktData$labels <- with(mktData, paste(ownerPre, productID, marketID, sep = ":"))
-    nMarkets <- length(unique(marketID))
-
     ## Create LogitDebt container to store relevant data
     result <- new("LogitDebt",
         prices = mktData$prices, shares = mktData$shares,
@@ -305,7 +372,8 @@ debt_fit <- function(...) {
 #'
 #' @param object A `DebtFit`.
 #' @param ownerPost A vector of nonblank post-merger owner IDs or `NULL` to
-#'   reuse `object`'s currently fitted post-merger ownership.
+#'   reuse `object`'s currently fitted post-merger ownership. The post-merger
+#'   owner of each product must be the same in every market.
 #' @param debtPost Optional post-merger product-row payment contributions,
 #'   summed by post-merger owner; default reuses the currently fitted
 #'   `debtPost`.
@@ -417,9 +485,15 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     if (.debt_specified(model) && any(debtPost < 0))
         stop("Supply nonnegative debtPost for a specified model.")
     if (!is.null(ownerPost)) {
-        if (.debt_specified(model) &&
-            any(ownerPost != ownerPost[match(model@productID, model@productID)]))
-            stop("Each productID must have the same ownerPost in every market.")
+        .debt_row_id(ownerPost, n, "ownerPost")
+        nMarkets <- length(unique(model@marketID))
+        if (nMarkets > 1L) {
+            # Each fitted product occupies one consecutive block of markets.
+            if (n %% nMarkets != 0L) stop("Supply a complete product by market grid.")
+            owners <- matrix(as.character(ownerPost), nrow = nMarkets)
+            if (any(owners != rep(owners[1L, ], each = nMarkets)))
+                stop("Each productID must have the same ownerPost in every market.")
+        }
         model@ownerPost <- as.character(ownerPost)
     }
     if (!is.null(debtPost)) model@debtPost <- as.numeric(debtPost)
