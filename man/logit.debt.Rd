@@ -54,15 +54,18 @@ firm debt; do not repeat the complete firm payment on each product row.}
 equals \code{debtPre}.}
 
 \item{marketID}{A length k vector whose values indicate which market a
-product is sold in.}
+product is sold in. Supply one row per product in every market. Each
+product must have the same pre-merger owner across all markets, and
+likewise the same post-merger owner across all markets.}
 
 \item{productID}{A length k vector whose values indicate a product's
 identity. When omitted, occurrences are numbered within owner and market
 in input order. Supply stable IDs for keyed simulations across fits.
 Two-market partial fits require explicit matched IDs.}
 
-\item{mktSize}{A length m vector equal to market size. If shares sum to
-one, this also equals the size of the market.
+\item{mktSize}{A length m vector of positive market sizes. Names, when
+supplied, must match each \code{marketID} exactly once. Unnamed values follow
+sorted \code{marketID} order (numeric order for numbers and level order for factors).
 The default assigns one unit to each market.}
 
 \item{density}{A length 1 vector equal to either \code{"beta"} (default) or
@@ -75,8 +78,8 @@ information to calibrate \code{shape1} and \code{shape2}. If \code{"uniform"}, t
 the mean values of all other products in a market are normalized, in
 the fitted product order (sorted by pre-merger owner, product ID and market ID).}
 
-\item{focal}{An integer (default 1) indicating which market is the
-"focal" market.}
+\item{focal}{An integer (default 1) indicating the focal market's position
+in sorted \code{marketID} order.}
 
 \item{mcDelta}{A length k vector where each element equals the
 proportional change in a downstream firm's product-level marginal costs
@@ -90,7 +93,7 @@ good. Default is 0.}
 downstream equilibrium prices. Default is the \code{prices} vector.}
 
 \item{parmsStart}{A length \code{m + 2} vector whose first \code{m} elements are
-starting values for the price coefficients for each of the \code{m} markets.
+starting values for the price coefficients in sorted \code{marketID} order.
 The final 2 elements are starting values for \code{shape1} and \code{shape2} of
 the \link[stats:Beta]{stats::Beta} distribution.}
 

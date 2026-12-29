@@ -36,11 +36,11 @@ shares are sampled from a \link[stats:Beta]{stats::Beta} distribution and uses m
 information to calibrate \code{shape1}/\code{shape2}. If \code{"uniform"}, then
 \code{shape1 = shape2 = 1}.}
 
-\item{\code{focal}}{An integer (default 1) indicating which market is the
-"focal" market.}
+\item{\code{focal}}{An integer (default 1) indicating the focal market's position
+in fitted market order.}
 
 \item{\code{parmsStart}}{A length \code{m + 2} vector whose first \code{m} elements are
-starting values for the price coefficients for each of the \code{m} markets.
+starting values for the price coefficients in fitted market order.
 The final 2 elements are starting values for \code{shape1} and \code{shape2} of
 the \link[stats:Beta]{stats::Beta} distribution.}
 

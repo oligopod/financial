@@ -1,3 +1,12 @@
+# financial 0.2.0.9013
+
+- Debt calibration matches named market sizes to market IDs. Unnamed sizes,
+  starting slopes and focal indices follow the model's sorted market order.
+  Refit models that used named sizes in a different order to update their
+  calibrated parameters and predicted prices.
+- Debt calibration requires each product in every market exactly once, with
+  consistent pre- and post-merger owners across markets.
+
 # financial 0.2.0.9012
 
 - Use `antitrust::specify_model(financial::model_spec("debt"), ...)` to
