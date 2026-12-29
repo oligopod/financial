@@ -7,7 +7,7 @@ supportedModels <- function() {
         variant = c("limited-liability", "liquidity"),
         class = c("DebtFit", "BankFit"),
         calibrator = c("debt_fit", NA_character_),
-        calibrate = c(TRUE, FALSE), specify = c(FALSE, TRUE),
+        calibrate = c(TRUE, FALSE), specify = TRUE,
         simulate = TRUE, observed_synthetic = FALSE, path = FALSE,
         ownership = TRUE, costs = FALSE, entry = FALSE, exit = FALSE,
         quality = FALSE, tariff = FALSE, quota = FALSE, welfare = FALSE,
@@ -30,16 +30,20 @@ calibrate_model.financial_model_spec <- function(spec, ...) {
     if ("ownerPost" %in% names(args)) return(debt_fit(...))
     # A no-change baseline is intentional until simulate() supplies a merger.
     args$ownerPost <- args[["ownerPre"]]
-    withCallingHandlers(do.call(debt_fit, args), warning = function(w) {
+    .debt_baseline(do.call(debt_fit, args))
+}
+
+.debt_baseline <- function(expr) {
+    withCallingHandlers(expr, warning = function(w) {
         if (identical(conditionMessage(w), "'ownerPost' and 'ownerPre' are the same"))
             invokeRestart("muffleWarning")
     })
 }
 
 specify_model.financial_model_spec <- function(spec, ...) {
-    if (!identical(spec, model_spec("bank")))
-        stop("Use calibrate_model() with observed debt inputs.", call. = FALSE)
-    bank_fit(...)
+    if (identical(spec, model_spec("debt"))) return(.debt_baseline(.specify_debt(...)))
+    if (identical(spec, model_spec("bank"))) return(bank_fit(...))
+    stop("Choose a financial model with model_spec().", call. = FALSE)
 }
 
 financial_results <- function(object) {

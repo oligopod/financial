@@ -1,7 +1,7 @@
 Package: financial
 Type: Package
 Title: Counterfactual Analysis of Mergers, Default Risk, and Liquidity Pooling
-Version: 0.2.0.9011
+Version: 0.2.0.9012
 URL: https://oligopod.github.io/financial/, https://github.com/oligopod/financial
 BugReports: https://github.com/oligopod/financial/issues
 Date: 2026-12-23
@@ -33,6 +33,7 @@ Collate:
     'DebtPartialMarkets.R'
     'DebtEquilibrium.R'
     'DebtCounterfactual.R'
+    'DebtSpecification.R'
     'DebtSummary.R'
     'BankClasses.R'
     'BankBalanceSheet.R'

@@ -167,6 +167,103 @@ adding to one. `checkEquilibrium()` separately checks the pricing conditions.
 
 ## Atlantic City slots and table games
 
+The price of a game is the amount the casino keeps per dollar wagered.
+First we ask what Figure 6 would show under the historical calibration
+with two corrections. Then we ask what an analyst can estimate from
+rounded Table 4 alone.
+
+### Reproduce the corrected Figure 6 with the historical calibration
+
+`financial::casinoCalibration` combines the full-precision casino inputs from
+[the public replication package, version 1.0.1](https://doi.org/10.5281/zenodo.19430532)
+with parameter estimates reconstructed from its code.
+
+For **Fixed**, the merged owner pools the
+original debt payments. For **Observed**, replace payments for all owners
+with their postmerger amounts. Each property contributes its payment once,
+on the slots row. The combined owner can pay out of earnings from both games.
+
+Two corrections matter. Keep each property's prices and wagers attached to
+the right game when aggregating. Also hold the distribution of outside
+utility fixed as prices change, so the outside share responds to prices.
+The Beta shapes describe independent outside shares at fitted premerger
+prices. The model solves those prices from the supplied demand parameters
+and costs. Observed prices only start the debt solver.
+
+```{r casino-specified}
+cal <- financial::casinoCalibration
+x <- cal$products
+games <- names(cal$mktSize)
+ctrl <- list(tol = 1e-10, NM = FALSE)
+historical <- antitrust::specify_model(financial::model_spec("debt"),
+    parameters = list(alpha = cal$alpha, meanval = x$meanval,
+                      shareOutParm = cal$shareOutParm),
+    prices = x$prices, mcPre = x$mcPre, mktSize = cal$mktSize,
+    productID = x$productID, marketID = x$marketID,
+    ownerPre = x$ownerPre, debtPre = x$debtPre, control.equ = ctrl)
+pooled <- antitrust::simulate(historical,
+    updates = x[c("productID", "marketID", "ownerPost")])
+updated_payments <- antitrust::simulate(pooled,
+    updates = x[c("productID", "marketID", "debtPost")])
+for (fit in list(historical, pooled, updated_payments)) {
+    stopifnot(all(antitrust::checkEquilibrium(fit)$status == "pass"))
+}
+```
+
+**Base** uses the paper's two separately calibrated standard Logit models.
+The warning below is expected. The slot model implies negative marginal
+costs at Borgata, Caesars and Harrah's. The historical debt calibration
+constrained costs to be nonnegative. We keep both specifications to
+reproduce the comparison.
+
+For each game, price the same postmerger wagers at postmerger and premerger
+prices (a Paasche index). The overall change is the average of the two
+percentage changes weighted by the original dollar volume of wagers.
+
+```{r casino-index}
+no_debt <- vapply(games, function(game) {
+    z <- x[x$marketID == game, ]
+    single <- antitrust::specify_model(antitrust::model_spec("logit", "bertrand"),
+        parameters = list(alpha = cal$baseAlpha[[game]], meanval = z$baseMeanval),
+        prices = z$prices, ownerPre = z$ownerPre, labels = z$productID,
+        control.equ = ctrl)
+    merged <- antitrust::simulate(single, ownerPost = z$ownerPost)
+    q <- antitrust::calcShares(merged, pre = FALSE)
+    100 * (sum(merged@pricePost * q) / sum(merged@pricePre * q) - 1)
+}, numeric(1))
+price_index <- function(fit) {
+    m <- fit@model
+    q <- antitrust::calcShares(fit, FALSE, insideOnly = TRUE)
+    tapply(seq_along(q), m@marketID, function(i) {
+        100 * (sum(m@pricePost[i] * q[i]) / sum(m@pricePre[i] * q[i]) - 1)
+    })
+}
+with_overall <- function(changes, size) {
+    changes <- changes[, names(size), drop = FALSE]
+    cbind(changes, overall = as.vector(changes %*% size / sum(size)))
+}
+corrected <- with_overall(rbind(Base = no_debt, Fixed = price_index(pooled),
+    Observed = price_index(updated_payments)), cal$mktSize)
+published <- rbind(Base = c(3.7, 0.4, 3.1), Fixed = c(3.0, 1.4, 2.7),
+                   Observed = c(3.5, 1.8, 3.2))
+knitr::kable(cbind(published, corrected), digits = c(1, 1, 1, 3, 3, 3),
+    col.names = c("Slots", "Tables", "Overall", "Slots", "Tables", "Overall"),
+    caption = "Price changes (%). Figure 6 on the left, corrected estimates on the right.")
+```
+
+Fixed payments now give a **3.376%** overall increase, about **0.28 percentage
+point above Base**. The published figure placed Fixed below Base. The two
+models use different demand and cost estimates, so this difference cannot
+isolate the insurance effect of pooling. Updating payments adds about
+**1.01 percentage points** relative to Fixed, including changes at rivals.
+
+The pricing checks apply to the supplied parameters. In a replay of the
+historical calibration, the demand optimizer returned code 52 (abnormal
+line-search termination). This leaves uncertainty about the quality of
+the fitted parameters and does not establish how the original run terminated.
+
+### Recalibrate using rounded Table 4 inputs
+
 Table 4 of @debt2025 gives prices and wager shares
 for nine casinos in two markets. Appendix E.5 assumes approximately zero
 slot marginal costs and supplies slot margins for the merging properties.
@@ -195,13 +292,6 @@ updated <- data.frame(productID = rep(d$property, 2),
                       marketID = rep(games, each = nrow(d)),
                       debtPost = c(d$debtPost, numeric(nrow(d))))
 observed <- antitrust::simulate(fixed, updates = updated)
-price_index <- function(fit) {
-    m <- fit@model
-    q <- antitrust::calcShares(fit, FALSE, insideOnly = TRUE)
-    tapply(seq_along(q), m@marketID, function(i) {
-        100 * (sum(m@pricePost[i] * q[i]) / sum(m@pricePre[i] * q[i]) - 1)
-    })
-}
 ```
 
 The Paasche index here weights prices by postmerger wagers within each game
@@ -210,9 +300,18 @@ uses default-adjusted shares (`insideOnly = FALSE`). To distinguish rows
 with the same property label in the two games, use
 `cbind(marketID = fixed@model@marketID, financial::financial_results(fixed)$prices)`.
 
+Here Base sets payments to zero within the debt model. This exercise changes
+the outside-share distribution, the cost and demand calibration and the
+precision of the inputs. The results need not match the first exercise.
+
+```{r casino-refit}
+refitted <- with_overall(rbind(Base = price_index(base), Fixed = price_index(fixed),
+    Observed = price_index(observed)), market_size)
+knitr::kable(refitted, digits = 3, caption = "Recalibrated price changes (%).")
+```
+
 Compare the conditional index with the same index reconstructed from Table 5's property-level
-price and output changes. The paper uses separate standard Logit models for
-its no-debt baseline. The zero-debt fit here keeps outside-share uncertainty.
+price and output changes.
 
 ```{r casino-comparison}
 paper <- attr(d, "effects")
@@ -261,6 +360,7 @@ economic validation. With a specified premerger outside-share distribution, the 
 | Operation | Debt family |
 | --- | --- |
 | Construct from observed inputs | `calibrate_model(financial::model_spec("debt"), ...)` calls `financial::debt_fit()`. The legacy `logit.debt()` constructor returns the inner model. |
+| Construct from known parameters and costs | `specify_model(financial::model_spec("debt"), ...)` solves premerger prices. |
 | One fitted-state scenario | `simulate()` with ownership/payment exposure changes |
 | Sequential paths | `simulate_steps()` is unsupported |
 | Switch model/uncertainty primitives | `respecify()` is unsupported; no generic uncertainty-step workflow |

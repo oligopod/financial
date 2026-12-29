@@ -38,10 +38,11 @@ Count its debt payments only once when combining the two markets.
 Rounded shares may not sum to one. Following Appendix E.5, the three
 merging properties have assumed slot margins of one, reflecting
 approximately zero slot marginal costs. Six other slot margins and the
-table game margin for Bally's are unavailable. The Atlantic City example in
+table game margin for Bally's are unavailable. The second Atlantic City exercise in
 \code{vignette("debt-default-merger", package = "financial")} fits these
 inputs directly with independent uniform premerger outside shares and compares the
-resulting merger forecasts with Table 5.
+resulting merger forecasts with Table 5. The first uses
+\code{\link{casinoCalibration}} to reproduce the corrected Figure 6.
 
 Reweighting the property-level price changes in Table 5 using prices from
 Table 4 and postmerger wagers gives a Paasche index. With no debt, fixed
