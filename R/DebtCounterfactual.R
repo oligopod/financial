@@ -250,8 +250,10 @@ logit.debt <- function(prices, shares, margins,
 #'   pre-merger inputs.
 #' @export
 debt_fit <- function(...) {
-    model <- logit.debt(...)
+    .wrap_debt(logit.debt(...))
+}
 
+.wrap_debt <- function(model) {
     new("DebtFit",
         spec = list(family = "debt", demand = "logit", conduct = "bertrand"),
         model = model,
@@ -412,7 +414,14 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     if (!is.null(debtPost) && (!is.numeric(debtPost) || length(debtPost) != n ||
                               any(!is.finite(debtPost))))
         stop("Supply one finite debtPost per product.")
-    if (!is.null(ownerPost)) model@ownerPost <- as.character(ownerPost)
+    if (.debt_specified(model) && any(debtPost < 0))
+        stop("Supply nonnegative debtPost for a specified model.")
+    if (!is.null(ownerPost)) {
+        if (.debt_specified(model) &&
+            any(ownerPost != ownerPost[match(model@productID, model@productID)]))
+            stop("Each productID must have the same ownerPost in every market.")
+        model@ownerPost <- as.character(ownerPost)
+    }
     if (!is.null(debtPost)) model@debtPost <- as.numeric(debtPost)
 
     model@mcPost <- calcMC(model, pre = FALSE)

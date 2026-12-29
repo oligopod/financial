@@ -427,6 +427,7 @@ setMethod(
     f = "calcSlopes",
     signature = "LogitDebt",
     definition = function(object) {
+        if (.debt_specified(object)) return(object)
         if (anyNA(object@margins)) {
             if (length(unique(object@marketID)) == 2L) return(.debt_partial_two_market(object))
             return(.debt_partial_one_market(object))
@@ -673,8 +674,8 @@ setMethod(
     f = "calcPrices",
     signature = "LogitDebt",
     definition = function(object, pre = TRUE, isMax = FALSE, ...) {
-        # Solve partial fits in price units relative to the baseline minimum.
-        unit <- if (anyNA(object@margins)) min(object@prices) else 1
+        # Scale partial and supplied models so the solver tolerance is unit-free.
+        unit <- if (anyNA(object@margins) || .debt_specified(object)) min(object@prices) else 1
         priceStart <- object@priceStart / unit
 
         if (pre) {
@@ -764,6 +765,8 @@ setMethod(
     f = "calcMC",
     signature = "LogitDebt",
     definition = function(object, pre = TRUE) {
+        if (pre && .debt_specified(object))
+            return(stats::setNames(object@mcPre, object@labels))
         if (pre && anyNA(object@margins)) {
             partial_fit <- if (length(unique(object@marketID)) == 2L) .debt_partial_two_market else .debt_partial_one_market
             fitted <- partial_fit(object, -1 / object@slopes$alpha)

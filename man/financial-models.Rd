@@ -27,6 +27,35 @@ financial_results(object)
 \details{
 Pass the debt specification and named \code{\link{debt_fit}} inputs to
 \code{antitrust::calibrate_model()}. Omitting ownerPost uses the original owners.
+
+For known debt-model parameters, call
+\code{antitrust::specify_model(financial::model_spec("debt"), ...)} with
+these named inputs:
+\itemize{
+\item \code{parameters}: a list with \code{alpha} (one negative price slope
+per market), \code{meanval} (one utility intercept per product-market row)
+and \code{shareOutParm} (two positive Beta shapes, common across markets).
+Use \code{c(1, 1)} for uniform outside shares at solved premerger prices.
+The distribution of outside utility stays fixed when prices change.
+\item \code{prices}: positive starting prices at least as large as the
+supplied nonnegative marginal costs \code{mcPre}. The solver computes
+premerger prices, conditional shares and margins. Start with positive
+survival probability for each firm. A failure at one starting point does
+not rule out equilibrium.
+\item \code{ownerPre}, optional \code{debtPre} (nonnegative payment
+contributions, default zero), and optional \code{labels} identify the
+rows. Count each payment once across products and markets.
+\item \code{marketID} defaults to a single market. Supply \code{productID}
+for multiple markets. Each product must have one row per market and a
+common owner across markets in each scenario.
+\item \code{mktSize}: positive market sizes (default one per market).
+Name both \code{alpha} and \code{mktSize} by market ID, or supply each
+in sorted character market ID order. Other vectors follow input row order
+before sorting by owner, product and market.
+\item Optional \code{control.equ} and \code{control.cub} lists control
+price solving and integration as in \code{\link{logit.debt}}.
+}
+Use \code{simulate()} for ownership and payment changes.
 Name ownership and payment vectors by unique product ID, or supply
 \code{updates} keyed by product and market. Unnamed vectors use fitted order.
 See \code{\link{DebtFit-lifecycle}} for the matching rules.
@@ -50,4 +79,8 @@ re-solving. Failed draws produce fail rows. Unsimulated banks return unavailable
 \examples{
 financial::supportedModels()
 financial::model_spec("bank")
+fit <- antitrust::specify_model(financial::model_spec("debt"),
+    parameters = list(alpha = -1, meanval = c(0, 0), shareOutParm = c(1, 1)),
+    prices = c(6, 6), mcPre = c(3, 3), ownerPre = c("A", "B"))
+financial_results(fit)$prices
 }

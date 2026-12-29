@@ -2,7 +2,8 @@ test_that("construction routes are explicit", {
     expect_identical(financial::supportedModels()$family, c("debt", "bank"))
     expect_error(financial::model_spec("ba"), "family")
     expect_error(antitrust::calibrate_model(financial::model_spec("bank")), "specify_model")
-    expect_error(antitrust::specify_model(financial::model_spec("debt")), "calibrate_model")
+    expect_true(all(financial::supportedModels()$specify))
+    expect_error(antitrust::specify_model(financial::model_spec("debt")), "parameters")
 })
 
 test_that("debt checks evaluate stored prices without solving again", {

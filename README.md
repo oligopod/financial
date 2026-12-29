@@ -126,10 +126,16 @@ It holds the distribution of outside utility fixed as prices change. If all
 inside prices rise, more consumers choose the outside option in each demand
 state. Both pricing and default probabilities reflect this response.
 
+When demand parameters and marginal costs are known,
+`antitrust::specify_model(financial::model_spec("debt"), ...)` solves the
+premerger game directly. The [debt guide](vignettes/debt-default-merger.Rmd)
+uses `financial::casinoCalibration` to reproduce the corrected Figure 6
+price changes, then fits a new model using the rounded `financial::casinos`
+data. See `?financial::model_spec` for input conventions.
+
 With a specified premerger outside-share distribution, `debt_fit()` can fit one or two markets with
 partially observed margins. The two-market fit solves each owner's pricing
-equations jointly. The [debt guide](vignettes/debt-default-merger.Rmd) applies
-this to Atlantic City slots and table games. More than two markets or an
+equations jointly. More than two markets or an
 estimated outside-share law require complete margins.
 Undefined default conditioning raises `financial_zero_survival`, and
 quadrature that fails its error bounds raises `financial_integration_failure`.

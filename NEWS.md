@@ -1,3 +1,10 @@
+# financial 0.2.0.9012
+
+- Use `antitrust::specify_model(financial::model_spec("debt"), ...)` to
+  solve premerger prices from supplied demand parameters, costs and payments.
+- Add `casinoCalibration` and reproduce all nine corrected Figure 6 changes
+  in the debt guide. A separate exercise fits the rounded `casinos` data.
+
 # financial 0.2.0.9011
 
 - Debt simulations now hold the distribution of outside utility fixed.
