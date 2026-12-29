@@ -382,6 +382,29 @@
     list(g = g, h = h)
 }
 
+# If no face of the unit cube clips the uniform solvent simplex, scaling
+# U_i by its intercept b_i gives a uniform unit simplex. Its volume is
+# 1/n! and the first two marginal moments are 1/(n+1), 2/((n+1)(n+2)).
+# The restriction on surplus is essential. Larger regions require clipping.
+.debt_many_market_moments <- function(profit, debt, shape, log_ratio, risk, rel, abs) {
+    n <- length(profit)
+    if (all(shape == 1) && all(log_ratio == 0) && all(profit > 0)) {
+        surplus <- sum(profit) - debt
+        if (surplus <= min(profit)) {
+            b <- surplus / profit
+            p <- if (n <= 170L) prod(b) / factorial(n) else exp(sum(log(b)) - lfactorial(n))
+            if (risk) return(p)
+            u <- b / (n + 1)
+            h <- p * u * (1 - 2 * b / (n + 2))
+            if (any(h <= 0)) .debt_stop("integration_failure", "uniform simplex moment underflow")
+            return(list(g = p * (1 - u), h = h))
+        }
+        if (n == 3L && min(profit) < surplus / 2048)
+            return(.debt_thin_uniform(profit, debt, risk))
+    }
+    .debt_convolution_moments(profit, debt, shape, log_ratio, risk, rel, abs)
+}
+
 # Three or more markets: with X_k = A_k V_k the firm is solvent when
 # sum_k X_k <= R0. Shift each X_k to [0, |A_k|] and discretize it on a grid
 # over [0, R'] with exact cell masses; mass beyond R' can never be solvent.
@@ -394,9 +417,6 @@
     n <- length(profit)
     low <- pmin(profit, 0)
     R1 <- sum(pmax(profit, 0)) - debt
-    if (n == 3L && all(profit > 0) && min(profit) < R1 / 2048 &&
-        all(shape == 1) && all(log_ratio == 0))
-        return(.debt_thin_uniform(profit, debt, risk))
     width <- base::abs(profit)
     tables <- lapply(seq_len(n), function(k) .debt_focal_table(shape, log_ratio[k]))
     shifted_cdf <- function(k, x) {
@@ -541,7 +561,7 @@
 # Kronrod-Gauss differences or the Richardson estimate of the grid.
 .debt_integration_report <- function(model) {
     n <- length(unique(model@marketID))
-    method <- c("Beta moments with shift adjustment", "Gauss-Kronrod panels", "FFT convolution")[min(n, 3L)]
+    method <- c("Beta moments with shift adjustment", "Gauss-Kronrod panels", "FFT convolution with exact uniform cases")[min(n, 3L)]
     tolerance <- .debt_integration_tolerance(model@control.cub, n)
     .debt_rule$error <- 0
     status <- tryCatch({

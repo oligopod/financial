@@ -2,8 +2,9 @@
 
 - Debt models with three or more markets use
   an FFT leave-one-out convolution with cell probabilities and a Richardson
-  error estimate, so every market is treated alike. Previously cubature at a
-  forced tolerance of 1e-9 failed its error bound or stalled from three markets.
+  error estimate. For independent uniforms without a utility shift, the
+  solver uses exact simplex moments when every intercept is at most one.
+  Earlier cubature could stall or fail its error check.
 - Two markets use fixed Gauss-Kronrod panels in the logit of the premerger
   outside share, split and graded at the solvency kinks. The rule is smooth in
   prices and covers shifted outside utility, which previously disabled the

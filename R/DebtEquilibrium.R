@@ -135,7 +135,7 @@ NULL
             .debt_two_market_moments(a, debt, shape, lr, axis, TRUE,
                 tolerance[["rel"]], tolerance[["abs"]])
         } else {
-            .debt_convolution_moments(a, debt, shape, lr, TRUE,
+            .debt_many_market_moments(a, debt, shape, lr, TRUE,
                 tolerance[["rel"]], 0)
         }
         if (!is.finite(survival) || survival <= 0 || survival > 1 + 1e-12)
@@ -190,7 +190,7 @@ NULL
             .debt_two_market_moments(profit, debt, shape, log_ratio, axis, risk,
                 tolerance[["rel"]], tolerance[["abs"]])
         } else {
-            .debt_convolution_moments(profit, debt, shape, log_ratio, risk,
+            .debt_many_market_moments(profit, debt, shape, log_ratio, risk,
                 tolerance[["rel"]], tolerance[["abs"]])
         }
         if (risk) {

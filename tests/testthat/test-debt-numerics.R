@@ -44,7 +44,7 @@ test_that("A: solvent moments match independent clipped double integrals and foc
     expect_equal(z$h[1] / z$g[1], 2 / 6, tolerance = 1e-7)
 })
 
-test_that("A: three-market uniform convolution matches an independent simplex identity", {
+test_that("A: three-market uniform integration matches an independent simplex identity", {
     # sum(U)<1 has probability 1/6. On this simplex E[U_i]=1/4,
     # E[U_i^2]=1/10, hence g=1/8 and h=1/40 for each market.
     z <- moments(rep(1, 3), 2, c(1, 1))

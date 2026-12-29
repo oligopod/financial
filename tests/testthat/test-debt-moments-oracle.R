@@ -180,3 +180,19 @@ test_that("underflowed share arguments preserve default risk and mixed-sign symm
                       control = list(relTol = c(t = 1e-9), absTol = c(a = 1e-14)))
     expect_equal(signed[["default"]], .5, tolerance = 1e-10)
 })
+
+test_that("uniform simplex shortcut respects the first face of the cube", {
+    A <- c(.5, 1, 1.5, 2)
+    for (surplus in c(.25, .5, .8)) {
+        D <- sum(A) - surplus
+        ref <- oracle_uniform_moments(A, D)
+        z <- moments(A, D, c(1, 1))
+        tol <- if (surplus <= min(A)) 1e-12 else 1e-7
+        expect_lt(relative(c(z$g, z$h), c(ref$g, ref$h)), tol)
+        risk <- moments(A, D, c(1, 1), risk = TRUE)
+        expect_equal(risk[["default"]], 1 - ref$survival, tolerance = tol)
+        grid <- financial:::.debt_convolution_moments(A, D, c(1, 1), numeric(4),
+                                                      FALSE, 1e-7, 1e-14)
+        expect_lt(relative(c(z$g, z$h), c(grid$g, grid$h)), 1e-7)
+    }
+})
