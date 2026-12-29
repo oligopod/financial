@@ -18,7 +18,6 @@ importFrom(antitrust, ownerToMatrix)
 importFrom(antitrust, ownerToVec)
 importFrom(BB, BBsolve)
 importFrom(numDeriv, genD)
-importFrom(cubature, cubintegrate)
 importFrom(nleqslv, nleqslv)
 importFrom(stats, optim, dbeta, qbeta, pbeta, setNames, var, dnorm, pnorm, qnorm,
            qlogis, plogis, rbeta, sd, quantile, weighted.mean, uniroot, ave)

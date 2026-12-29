@@ -108,3 +108,75 @@ test_that("pricing ratios are smooth in profits", {
         expect_lt(relative(slope(1e-5), slope(1e-4)), 1e-4)
     }
 })
+
+test_that("zero-profit coordinates retain their own unconditional moments", {
+    for (p in list(1:3, c(3, 1, 2))) {
+        A <- c(1, 1, 0)[p]
+        z <- moments(A, 1, c(1, 1))
+        expect_equal(z$g, c(1/3, 1/3, 1/4)[p], tolerance = 1e-12)
+        expect_equal(z$h, rep(1/12, 3), tolerance = 1e-12)
+        expect_equal(moments(A, 1, c(1, 1), risk = TRUE),
+                     c(threshold = NA_real_, default = .5), tolerance = 1e-12)
+    }
+    # One active market. Its solvent mass is lost by subtracting default from 1.
+    z <- moments(c(0, 1, 0), .999, c(8, 1))
+    expect_lt(relative(z$g[c(1, 3)], rep(.001^8 / 9, 2)), 1e-12)
+    expect_true(is.na(moments(c(0, 1, 0), .999, c(8, 1), risk = TRUE)["threshold"]))
+})
+
+test_that("a sub-cell uniform market contributes at its own scale", {
+    e <- 1e-7
+    A <- c(1, e, 1)
+    z <- moments(A, sum(A) / 2, c(1, 1))
+    # Conditional on inside share x, survival of the other two uniforms is
+    # 1/2 + e*(x-1/2) - e^2*(x-1/2)*abs(x-1/2)/2.
+    expect_equal(z$g[2], 1/4 + e/12 - e^2/64, tolerance = 1e-12)
+    expect_equal(z$h, rep(1/12, 3), tolerance = 1e-12)
+    expect_equal(moments(A, sum(A)/2, c(1, 1), risk = TRUE)[["default"]], .5)
+})
+
+test_that("rare solvent states give the Dirichlet simplex pricing ratio", {
+    # Conditional on sum(U) <= 1, U and the slack follow Dirichlet(a,a,a,1).
+    a <- 15
+    z <- moments(rep(1, 3), 2, c(a, 1))
+    p <- exp(3 * lgamma(a + 1) - lgamma(3*a + 1))
+    expect_lt(relative(z$g, p * (2*a + 1)/(3*a + 1)), 1e-7)
+    expect_lt(relative(z$h / z$g, a/(3*a + 2)), 1e-7)
+})
+
+test_that("very large shifts preserve the excluded tail for either focal market", {
+    # Beta(1,.01) inside shares equal t^100 for uniform t.
+    exact <- integrate(function(t) plogis(-45 - qlogis(.2 + .5*t^100))^.01,
+                       0, 1, rel.tol = 1e-12)$value
+    for (axis in 1:2) {
+        z <- moments(c(1, .5), .8, c(1, .01), focal = axis, risk = TRUE, log_ratio = c(45, 0))
+        expect_equal(z[["default"]], exact, tolerance = 1e-10)
+    }
+    # Integrate the single-market moment using the uniform quantile directly.
+    h <- integrate(function(t) {
+        v <- plogis(qlogis(t^100) + 45)
+        v * (1 - v)
+    }, plogis(-45)^.01, 1, rel.tol = 1e-12)$value
+    expect_equal(moments(1, .5, c(1, .01), log_ratio = 45)$h, h, tolerance = 1e-10)
+})
+
+test_that("symmetric Beta tails preserve symmetry at the solvent boundary", {
+    for (a in c(.1, 1e-5, 1e5)) {
+        z <- moments(c(1, 1), 1, c(a, a))
+        expect_equal(z$g[1], z$g[2], tolerance = 1e-9)
+        # Reflection splits each symmetric h moment equally.
+        expect_equal(z$h, rep(a / (4 * (2*a + 1)), 2), tolerance = 1e-9)
+        expect_equal(moments(c(1, 1), 1, c(a, a), risk = TRUE)[["default"]], .5,
+                     tolerance = 1e-9)
+    }
+    expect_lt(length(financial:::.debt_logit_breaks(c(1e5, 1e5))), 300)
+})
+
+test_that("underflowed share arguments preserve default risk and mixed-sign symmetry", {
+    risk <- moments(1, .5, c(1, .001), risk = TRUE, log_ratio = 1000)
+    expect_equal(risk[["default"]], exp(-1), tolerance = 1e-12)
+    # The solvent event compares two iid continuous shares.
+    signed <- moments(c(1, -1), 0, c(.001, .001), risk = TRUE,
+                      control = list(relTol = c(t = 1e-9), absTol = c(a = 1e-14)))
+    expect_equal(signed[["default"]], .5, tolerance = 1e-10)
+})

@@ -20,7 +20,7 @@ Merging pools operating profits and debt obligations across both products,
 shifting both optimal prices and default risk. Here we hold each product's
 debt contribution fixed and compare common ownership with separate ownership.
 
-This example uses `financial`, `antitrust`, and `cubature`, with no
+This example uses `financial` and `antitrust`, with no
 Bayesian estimation or CmdStan installation required.
 
 ## Fit and re-solve the small market

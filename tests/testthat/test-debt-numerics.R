@@ -69,7 +69,7 @@ test_that("A: cubature settings are ignored with one warning; explicit tolerance
     rule$warned <- FALSE
     expect_silent(moments(c(3, 7), 5, c(4, 40), control = list(method = "pcubature",
         nVec = 1024L, relTol = 1e-5, absTol = 2e-5, maxEval = 10^6)))
-    expect_equal(financial:::.debt_integration_tolerance(list(relTol = 1e-5), 2L)[["rel"]], 1e-9)
+    expect_equal(financial:::.debt_integration_tolerance(list(relTol = 1e-5), 2L)[["rel"]], 1e-5)
     expect_equal(financial:::.debt_integration_tolerance(list(relTol = 1e-6), 2L)[["rel"]], 1e-6)
     expect_equal(financial:::.debt_integration_tolerance(list(), 4L)[["rel"]], 1e-7)
 })

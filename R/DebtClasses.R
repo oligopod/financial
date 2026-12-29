@@ -36,7 +36,8 @@
 #'   `1e-7` for three or more) and `absTol` (absolute; default `1e-14`).
 #'   Two markets use fixed Gauss-Kronrod panels and three or more an FFT
 #'   convolution, so cubature settings (`method`, `nVec`, `maxEval`) are
-#'   ignored. The values stored by earlier versions are read as unset.
+#'   ignored. The full legacy default list is read as unset.
+#'   FFT pricing requires relative accuracy even for tiny moments.
 #'
 #' @section Extends:
 #' `LogitDebt`: Class `Logit`, directly. Class `Bertrand`, by class `Logit`,

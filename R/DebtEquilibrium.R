@@ -64,11 +64,10 @@ NULL
 # honored. The quadrature is deterministic, so cubature settings no longer apply.
 .debt_integration_tolerance <- function(control, n) {
     legacy <- list(method = "pcubature", nVec = 1024L, relTol = 1e-5, absTol = 2e-5, maxEval = 10^6)
-    explicit <- function(field) {
-        x <- control[[field]]
-        !is.null(x) && !(length(x) == 1L && (identical(x, legacy[[field]]) ||
-            (is.numeric(x) && x == legacy[[field]])))
-    }
+    # Only the complete historical prototype denotes an unset control.
+    # A caller can request either of its tolerances explicitly.
+    if (identical(control, legacy)) control <- list()
+    explicit <- function(field) !is.null(control[[field]])
     if (any(vapply(c("method", "nVec", "maxEval"), explicit, logical(1))) && !isTRUE(.debt_rule$warned)) {
         .debt_rule$warned <- TRUE
         warning("control.cub method, nVec and maxEval are ignored: debt moments use fixed ",
@@ -77,11 +76,11 @@ NULL
     }
     rel <- if (explicit("relTol")) control$relTol else if (n >= 3L) 1e-7 else 1e-9
     abs <- if (explicit("absTol")) control$absTol else 1e-14
-    if (length(rel) != 1L || length(abs) != 1L || !is.finite(rel) || rel <= 0 ||
+    if (!is.numeric(rel) || !is.numeric(abs) || length(rel) != 1L || length(abs) != 1L || !is.finite(rel) || rel <= 0 ||
         !is.finite(abs) || abs < 0) {
         .debt_stop("integration_failure", "invalid integration tolerances")
     }
-    c(rel = rel, abs = abs)
+    c(rel = unname(rel), abs = unname(abs))
 }
 
 # Integrate E[(1-V_m) 1{profit >= debt}] and its V_m-weighted counterpart.
@@ -115,6 +114,41 @@ NULL
     if (sum(pmax(profit, 0)) <= debt) {
         .debt_stop("zero_survival", "default conditioning has zero solvent probability")
     }
+    # A zero-profit coordinate is independent of the solvent event. Integrate
+    # only the active dimensions and scale the other moments by survival
+    # directly, since 1 - default can round away a small positive mass.
+    if (any(profit == 0)) {
+        active <- which(profit != 0)
+        a <- profit[active]
+        lr <- log_ratio[active]
+        axis <- match(focal, active, nomatch = which.max(a))
+        if (a[axis] <= 0) axis <- which.max(a)
+        if (risk) {
+            ans <- .debt_survival_moments(a, debt, shape, axis, control, TRUE, lr)
+            ans["threshold"] <- NA_real_
+            return(ans)
+        }
+        z <- .debt_survival_moments(a, debt, shape, axis, control, FALSE, lr)
+        survival <- if (length(a) == 1L) {
+            .debt_logit_cdf(log(a - debt) - log(debt) + lr, shape)
+        } else if (length(a) == 2L) {
+            .debt_two_market_moments(a, debt, shape, lr, axis, TRUE,
+                tolerance[["rel"]], tolerance[["abs"]])
+        } else {
+            .debt_convolution_moments(a, debt, shape, lr, TRUE,
+                tolerance[["rel"]], 0)
+        }
+        if (!is.finite(survival) || survival <= 0 || survival > 1 + 1e-12)
+            .debt_stop("integration_failure", "unresolved active-market survival")
+        full <- .debt_survival_moments(profit[-active], 0, shape, log_ratio = log_ratio[-active])
+        g <- h <- numeric(n)
+        g[active] <- z$g
+        h[active] <- z$h
+        g[-active] <- full$g * survival
+        h[-active] <- full$h * survival
+        if (any(g <= 0)) .debt_stop("integration_failure", "unresolved inactive-market moments")
+        return(list(g = g, h = h))
+    }
     if (!risk && n == 2L && all(log_ratio == 0) && all(shape == 1) && all(profit >= 0)) {
         # Integrate over the solvent part of the uniform unit square. At
         # outside share u in the first market, the second ranges from 0 to
@@ -142,15 +176,13 @@ NULL
         cutoff <- (profit[1] - debt) / profit[1]
         # Work with the smaller tail to avoid rounding a boundary to one.
         log_odds <- log(debt) - log(profit[1] - debt) - log_ratio
-        default <- if (log_odds <= 0)
-            stats::pbeta(stats::plogis(log_odds), shape[2], shape[1]) else
-            stats::pbeta(stats::plogis(-log_odds), shape[1], shape[2], lower.tail = FALSE)
+        default <- .debt_logit_cdf(-log_odds, shape, lower.tail = FALSE)
         return(c(threshold = unname(cutoff), default = unname(default)))
     }
     axis <- if (profit[focal] > 0) focal else which.max(profit)
     if (n == 1L) {
-        value <- .debt_focal_moments(profit - debt, profit, log_ratio, shape,
-            .debt_focal_table(shape, log_ratio, few = TRUE))
+        y <- log(profit - debt) - log(debt) + log_ratio
+        value <- .debt_focal_table(shape, log_ratio, few = TRUE)(stats::plogis(y), y)
         g <- value[, "g"]
         h <- value[, "h"]
     } else {

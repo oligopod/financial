@@ -73,8 +73,9 @@
 # Panel breaks for the logit-Beta law on its 1e-17 tail range, extended to
 # [lower, upper] when those lie outside it:
 # - the core, mode +- {0, .5, 1, 2, 4} standard deviations;
-# - exponential tails, where f ~ exp(a y) or exp(-b y): panels of length
-#   8/rate keep each panel's exponent within +-4, down to underflow;
+# - tails with steps based on the local log-density slope. Concavity
+#   guarantees a fall of at least 8 log units per step, even for highly
+#   concentrated laws where the asymptotic range is much too wide;
 # - the logistic transition of the current share around log_ratio;
 # - kinks, graded geometrically toward each side. Near a solvency kink the
 #   integrand behaves like |y - kink|^s with s = min(a, b), so a graded mesh
@@ -87,17 +88,27 @@
     mode <- log(a) - log(b)
     sd <- sqrt(trigamma(a) + trigamma(b))
     core <- mode + sd * c(-4, -2, -1, -.5, 0, .5, 1, 2, 4)
-    left_end <- max(range[1], (-745 + lbeta(a, b)) / a)
-    right_end <- min(range[2], (745 - lbeta(a, b)) / b)
-    left <- if (left_end < core[1]) seq(core[1], left_end, by = -8 / a) else numeric()
-    right <- if (right_end > core[9]) seq(core[9], right_end, by = 8 / b) else numeric()
-    transition <- log_ratio + c(-8, -4, -2, -1, 0, 1, 2, 4, 8)
+    tail_edges <- function(y, direction) {
+        edges <- numeric()
+        while (y > range[1] && y < range[2] && .debt_logit_log_density(y, shape) > -745) {
+            slope <- a * stats::plogis(-y) - b * stats::plogis(y)
+            step <- min(8 / abs(slope), 2 * abs(y - mode))
+            next_y <- y + direction * step
+            if (next_y == y) .debt_stop("integration_failure", "Beta law too concentrated")
+            y <- next_y
+            edges <- c(edges, y)
+        }
+        edges
+    }
+    left <- tail_edges(core[1], -1)
+    right <- tail_edges(core[9], 1)
+    transition <- log_ratio + c(-40, -32, -24, -16, -8, -4, -2, -1, 0, 1, 2, 4, 8, 16, 24, 32, 40)
     kinks <- kinks[is.finite(kinks)]
     # Integer shapes make the one-sided integrand a polynomial in the cutoff.
     smooth <- all(shape == round(shape))
     depth <- if (smooth) -1L else if (min(shape) >= 1) 8L else as.integer(ceiling(40 / (1 + min(shape))))
     graded <- if (length(kinks) && depth >= 0L) as.vector(outer(kinks, c(-1, 1) %o% 2^-(0:depth), "+")) else numeric()
-    breaks <- c(range, left_end, right_end, core, left, right, transition, kinks, graded)
+    breaks <- c(range, core, left, right, transition, kinks, graded)
     sort(unique(pmin(range[2], pmax(range[1], breaks[is.finite(breaks)]))))
 }
 
@@ -144,7 +155,7 @@
     }
     g <- series(FALSE)
     h <- series(TRUE)
-    function(x) cbind(g = g(x), h = h(x))
+    function(x, y = NULL) cbind(g = g(x), h = h(x))
 }
 
 # Tables depend only on the law and the market's shift, which all firms in
@@ -171,8 +182,14 @@
     a <- shape[1]
     b <- shape[2]
     if (log_ratio == 0) {
-        return(function(x) cbind(g = beta_g_focal_integral(x, a, b),
-                                 h = beta_h_focal_integral(x, a, b)))
+        return(function(x, y = NULL) {
+            g <- beta_g_focal_integral(x, a, b)
+            if (!is.null(y) && any(y < -700)) {
+                left <- y < -700
+                g[left] <- .debt_logit_cdf(y[left], shape)
+            }
+            cbind(g = g, h = beta_h_focal_integral(x, a, b))
+        })
     }
     phi <- function(y) {
         mass <- exp(.debt_logit_log_density(y, shape))
@@ -193,9 +210,8 @@
     lower <- edges[1]
     upper <- edges[length(edges)]
     lbab <- lbeta(a, b)
-    function(x) {
+    function(x, y = stats::qlogis(pmin(1, pmax(0, x)))) {
         out <- matrix(0, length(x), 2L, dimnames = list(NULL, c("g", "h")))
-        y <- stats::qlogis(pmin(1, pmax(0, x)))
         full <- y >= upper
         out[full, ] <- rep(total, each = sum(full))
         tail <- y < lower & is.finite(y)
@@ -218,13 +234,31 @@
     }
 }
 
+# Use the smaller argument in the Beta CDF. A finite logit can map to
+# exactly 1 in floating point while the excluded probability is substantial.
+.debt_logit_cdf <- function(y, shape, lower.tail = TRUE) {
+    right <- y > 0
+    p <- numeric(length(y))
+    p[right] <- stats::pbeta(stats::plogis(-y[right]), shape[2], shape[1],
+                             lower.tail = !lower.tail)
+    p[!right] <- stats::pbeta(stats::plogis(y[!right]), shape[1], shape[2],
+                              lower.tail = lower.tail)
+    # Even the smaller argument can underflow for diffuse logit laws.
+    extreme <- is.finite(y) & abs(y) > 700
+    if (any(extreme)) {
+        power <- ifelse(right[extreme], shape[2], shape[1])
+        log_tail <- -power * abs(y[extreme]) - log(power) - lbeta(shape[1], shape[2])
+        p[extreme] <- ifelse(right[extreme] == lower.tail, -expm1(log_tail), exp(log_tail))
+    }
+    p
+}
+
 # For a market with conditional profit A, return, for each remaining
 # earnings level r, the moments of the event A V <= r:
 #   g = E[(1 - V) 1{A V <= r}], h = E[V (1 - V) 1{A V <= r}], p = P(A V <= r).
 .debt_focal_moments <- function(r, A, log_ratio, shape, table = .debt_focal_table(shape, log_ratio)) {
     n <- length(r)
     full <- table(1)
-    to_u <- function(v) .debt_shift(v, log_ratio)
     out <- matrix(0, n, 3L, dimnames = list(NULL, c("g", "h", "p")))
     if (A == 0) {
         ok <- r >= 0
@@ -233,8 +267,8 @@
     }
     cutoff <- r / A
     inner <- cutoff > 0 & cutoff < 1
-    u <- to_u(cutoff[inner])
-    below <- if (any(inner)) cbind(table(u), p = stats::pbeta(u, shape[1], shape[2])) else NULL
+    y <- stats::qlogis(cutoff[inner]) + log_ratio
+    below <- if (any(inner)) cbind(table(stats::plogis(y), y), p = .debt_logit_cdf(y, shape)) else NULL
     if (A > 0) {
         all_in <- cutoff >= 1
         out[all_in, ] <- rep(c(full, 1), each = sum(all_in))
@@ -270,9 +304,23 @@
     integrand <- function(y) {
         mass <- exp(.debt_logit_log_density(y, shape))
         v <- stats::plogis(y - log_ratio[other])
-        focal <- .debt_focal_moments(R0 - B * v, A, log_ratio[axis], shape, table)
         inside <- stats::plogis(log_ratio[other] - y)
-        if (risk) return(matrix(mass * focal[, "p"], ncol = 1L))
+        # A is positive. Form both distances from the cutoff to its
+        # endpoints without subtracting a share rounded to one.
+        r <- ifelse(v > .5, (A - debt) + B * inside, R0 - B * v)
+        gap <- ifelse(v < .5, (debt - B) + B * v, debt - B * inside)
+        log_r <- if (A == debt && B > 0)
+            log(B) + stats::plogis(log_ratio[other] - y, log.p = TRUE) else log(pmax(0, r))
+        log_gap <- if (B == debt && B > 0)
+            log(B) + stats::plogis(y - log_ratio[other], log.p = TRUE) else log(pmax(0, gap))
+        if (B < 0 && R0 == 0)
+            log_r <- log(-B) + stats::plogis(y - log_ratio[other], log.p = TRUE)
+        if (B < 0 && debt == 0)
+            log_gap <- log(-B) + stats::plogis(log_ratio[other] - y, log.p = TRUE)
+        cutoff <- log_r - log_gap + log_ratio[axis]
+        probability <- .debt_logit_cdf(cutoff, shape)
+        if (risk) return(matrix(mass * probability, ncol = 1L))
+        focal <- cbind(table(stats::plogis(cutoff), cutoff), p = probability)
         cbind(mass * focal[, "g"], mass * focal[, "h"],
               mass * inside * focal[, "p"], mass * v * inside * focal[, "p"])
     }
@@ -298,6 +346,42 @@
     list(g = g, h = h)
 }
 
+# When one uniform market is narrower than a grid cell, condition on it
+# instead of rounding its entire support to one midpoint. Between crossings
+# of the other two markets' support boundaries, their truncated moments
+# have degree at most four in the remaining surplus. Three Gauss nodes
+# integrate these polynomials (and the weighted survival CDF) exactly.
+.debt_thin_uniform <- function(profit, debt, risk) {
+    m <- which.min(profit)
+    a <- profit[m]
+    b <- profit[-m]
+    edges <- sort(unique(pmin(1, pmax(0, c(0, 1, (debt - c(0, b, sum(b))) / a)))))
+    half <- diff(edges) / 2
+    mid <- edges[-1] - half
+    x <- c(mid - half * sqrt(.6), mid, mid + half * sqrt(.6))
+    weights <- rep(c(5, 8, 5) / 9, each = length(mid)) * half
+    g <- h <- numeric(3)
+    survival <- 0
+    for (i in seq_along(x)) {
+        d <- debt - a * x[i]
+        if (d >= sum(b)) next
+        # Integrate the triangular or trapezoidal tail of two uniforms.
+        t <- max(0, min(d, sum(b) - d))
+        tail <- if (t <= min(b)) (t / b[1]) * (t / b[2]) / 2 else
+            (t - min(b) / 2) / max(b)
+        p <- if (d > sum(b) / 2) tail else 1 - tail
+        survival <- survival + weights[i] * p
+        if (risk) next
+        z <- .debt_survival_moments(b, max(0, d), c(1, 1))
+        g[-m] <- g[-m] + weights[i] * z$g
+        h[-m] <- h[-m] + weights[i] * z$h
+        g[m] <- g[m] + weights[i] * x[i] * p
+        h[m] <- h[m] + weights[i] * x[i] * (1 - x[i]) * p
+    }
+    if (risk) return(survival)
+    list(g = g, h = h)
+}
+
 # Three or more markets: with X_k = A_k V_k the firm is solvent when
 # sum_k X_k <= R0. Shift each X_k to [0, |A_k|] and discretize it on a grid
 # over [0, R'] with exact cell masses; mass beyond R' can never be solvent.
@@ -310,16 +394,19 @@
     n <- length(profit)
     low <- pmin(profit, 0)
     R1 <- sum(pmax(profit, 0)) - debt
+    if (n == 3L && all(profit > 0) && min(profit) < R1 / 2048 &&
+        all(shape == 1) && all(log_ratio == 0))
+        return(.debt_thin_uniform(profit, debt, risk))
     width <- base::abs(profit)
     tables <- lapply(seq_len(n), function(k) .debt_focal_table(shape, log_ratio[k]))
     shifted_cdf <- function(k, x) {
         # P(X_k - low_k <= x) for x >= 0.
         if (profit[k] > 0) {
             c <- pmin(1, x / width[k])
-            return(stats::pbeta(.debt_shift(c, log_ratio[k]), shape[1], shape[2]))
+            return(.debt_logit_cdf(stats::qlogis(c) + log_ratio[k], shape))
         }
         c <- pmax(0, 1 - x / width[k])
-        stats::pbeta(.debt_shift(c, log_ratio[k]), shape[1], shape[2], lower.tail = FALSE)
+        .debt_logit_cdf(stats::qlogis(c) + log_ratio[k], shape, lower.tail = FALSE)
     }
     # Exact mass and first moment of X_k - low_k on [x0, x1]. With
     # G(c) = E[(1 - V) 1{V <= c}], E[V 1{V <= c}] = P(V <= c) - G(c).
@@ -329,13 +416,18 @@
         } else {
             c <- pmin(1, pmax(0, 1 - c(x1, x0) / width[k]))
         }
-        u <- .debt_shift(c, log_ratio[k])
-        P <- stats::pbeta(u, shape[1], shape[2])
-        G <- tables[[k]](u)[, "g"]
+        y <- stats::qlogis(c) + log_ratio[k]
+        P <- .debt_logit_cdf(y, shape)
+        G <- tables[[k]](stats::plogis(y), y)[, "g"]
         first <- if (profit[k] > 0) profit[k] * ((P[2] - G[2]) - (P[1] - G[1])) else width[k] * (G[2] - G[1])
         c(P[2] - P[1], first)
     }
-    solve_grid <- function(N) {
+    # Exponential tilting moves rare solvent sums above FFT roundoff.
+    # A common exponential factor commutes with convolution. Select its
+    # rate once on the coarse grid, targeting a joint mean near R1, and
+    # undo it at each leave-one-out sum before evaluating focal moments.
+    tau <- 0
+    solve_grid <- function(N, tilt = FALSE) {
         delta <- R1 / N
         edges <- delta * (0:N)
         L <- stats::nextn((n - 1L) * N + 1L, factors = 2L)
@@ -362,7 +454,7 @@
             }
             mass
         }
-        transforms <- lapply(seq_len(n), function(k) {
+        masses <- lapply(seq_len(n), function(k) {
             mass <- numeric(L)
             if (profit[k] == 0) {
                 mass[1] <- 1
@@ -374,8 +466,32 @@
                 }
                 mass <- place(mass, 0L, cell_moment(k, 0, min(delta, width[k])))
             }
-            stats::fft(mass)
+            mass
         })
+        if (tilt) {
+            x <- (0:N) / N
+            center <- function(rate) {
+                factor <- exp(-rate * x)
+                sum(vapply(masses, function(mass) {
+                    w <- mass[seq_along(x)] * factor
+                    if (sum(w) == 0) .debt_stop("integration_failure", "unresolved solvent tail")
+                    sum(x * w) / sum(w)
+                }, numeric(1))) - 1
+            }
+            if (center(0) > 0) {
+                if (center(300) > 0)
+                    .debt_stop("integration_failure", "unresolved solvent tail beyond FFT range")
+                tau <<- stats::uniroot(center, c(0, 300), tol = .01)$root
+            }
+        }
+        if (tau > 0) {
+            weight <- exp(-tau * (0:N) / N)
+            masses <- lapply(masses, function(mass) {
+                mass[seq_along(weight)] <- mass[seq_along(weight)] * weight
+                mass
+            })
+        }
+        transforms <- lapply(masses, stats::fft)
         degenerate <- profit == 0
         prefix <- vector("list", n + 1L)
         suffix <- vector("list", n + 1L)
@@ -388,6 +504,7 @@
             m <- markets[i]
             w <- Re(stats::fft(prefix[[m]] * suffix[[m + 1L]], inverse = TRUE))[seq_len(N + 1L)] / L
             w <- pmax(w, 0)
+            if (tau > 0) w <- w / weight
             centers <- sum(!degenerate[-m]) / 2
             remaining <- R1 + low[m] - (0:N + centers) * delta
             focal <- .debt_focal_moments(remaining, profit[m], log_ratio[m], shape, tables[[m]])
@@ -397,12 +514,13 @@
     }
     N <- 2048L
     coarse <- solve_grid(N)
+    if (min(coarse[, 3]) < 1e-6) coarse <- solve_grid(N, tilt = TRUE)
     repeat {
         fine <- solve_grid(2L * N)
         value <- fine + (fine - coarse) / 3
         error <- base::abs(fine - coarse) / 3
         target <- if (risk) error[, 3] <= pmax(abs, rel * base::abs(value[, 3])) else
-            error[, 1:2] <= pmax(abs, rel * base::abs(value[, 1:2]))
+            error[, 1:2] <= rel * base::abs(value[, 1:2])
         if (all(target)) break
         N <- 2L * N
         coarse <- fine
@@ -410,18 +528,20 @@
             .debt_stop("integration_failure", paste0("convolution grid failed its error bound; error = ",
                 max(error)))
     }
-    .debt_rule$error <- max(.debt_rule$error, max(error / pmax(base::abs(value), 1e-300)))
+    columns <- if (risk) 3L else 1:2
+    .debt_rule$error <- max(.debt_rule$error,
+        max(error[, columns] / pmax(base::abs(value[, columns]), 1e-300)))
     if (risk) return(value[1, 3])
     list(g = value[, 1], h = value[, 2])
 }
 
 # Integration method and the largest relative error estimate of the
 # solvency moments at the model's pre- and post-merger prices. One market
-# is closed form; two markets report Kronrod-Gauss differences; three or
-# more report the Richardson estimate of the convolution grid.
+# has no embedded estimate. Higher dimensions report the outer rule's
+# Kronrod-Gauss differences or the Richardson estimate of the grid.
 .debt_integration_report <- function(model) {
     n <- length(unique(model@marketID))
-    method <- c("closed form", "Gauss-Kronrod panels", "FFT convolution")[min(n, 3L)]
+    method <- c("Beta moments with shift adjustment", "Gauss-Kronrod panels", "FFT convolution")[min(n, 3L)]
     tolerance <- .debt_integration_tolerance(model@control.cub, n)
     .debt_rule$error <- 0
     status <- tryCatch({
@@ -429,6 +549,6 @@
         .debt_shares(model, FALSE)
         "ok"
     }, error = function(e) conditionMessage(e))
-    list(method = method, relative_error = if (status == "ok") .debt_rule$error else NA_real_,
-         rel_tolerance = tolerance[["rel"]], status = status)
+    list(method = method, relative_error = if (n > 1L && status == "ok") .debt_rule$error else NA_real_,
+         rel_tolerance = tolerance[["rel"]], abs_tolerance = tolerance[["abs"]], status = status)
 }
