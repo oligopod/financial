@@ -93,14 +93,17 @@ incumbent changes. Use a fresh product and firm name. The scalar
 single fixed payment for the firm (default zero), booked once on the first
 market row. Auction entrants may set \code{financing} and bargaining entrants
 may set \code{bargpower}. Their defaults are zero and one half.
-At least one active product is required. Unnamed vectors follow current
-active row order with entrants appended. Prefer stable IDs.
+At least one active product is required. Unnamed vectors follow the
+active row order at the start of the step. Entrants appear at the end of
+the lineup for subsequent steps. Prefer stable IDs.
 
 Use \code{debt_change()} to set incumbent obligations within a path.
 Replacements precede exit. Debt on an exiting row stays with its continuing
-owner. A product ID spanning several markets can set a per-win expense in
-each market. Use unique row labels or active row order for fixed debt to
-avoid counting a payment twice. Use \code{entrant()} for a new firm's terms.
+owner. If a product spans markets, use unique row labels or active row
+order for fixed debt to avoid counting a payment twice. Auctions require
+a single market. Fixed debt affects solvency at given bids. Per-win
+financing enters the bid as a cost. Use \code{entrant()} for a new firm's
+terms.
 
 The \code{DebtMarket} state represents all ten games. The original
 \code{LogitDebt} assumes Logit Bertrand pricing and cannot represent CES
