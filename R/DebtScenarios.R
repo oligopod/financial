@@ -122,6 +122,30 @@ coef.DebtFit <- function(object, ...) object@parameters
     m
 }
 
+# Keep simultaneous changes in the standard one-step proposal.
+debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
+    proposal <- antitrust::counterfactual(..., label = label)
+    for (field in c("debt", "financing")) {
+        value <- if (field == "debt") debt else financing
+        if (is.null(value)) next
+        .market_vector(value, length(value), field)
+        if (!length(value)) stop("Supply a nonempty ", field, " vector.")
+        proposal@steps[[1L]]@changes[[field]] <- value
+    }
+    validObject(proposal)
+    proposal
+}
+
+.debt_payment <- function(m, value, base, field) {
+    if (is.null(value)) return(base)
+    .market_vector(value, length(value), field)
+    if (!length(value)) stop("Supply a nonempty ", field, " vector.")
+    if (field == "debt" && !is.null(names(value)) &&
+        any(lengths(.debt_rows(m, names(value))) > 1L))
+        stop("A fixed debt contribution requires a unique row label or fitted row order.")
+    .debt_replace(m, value, base, field)
+}
+
 .debt_change <- function(m, x) {
     n <- length(m@pricePre)
     for (e in x$entry) {
@@ -130,6 +154,8 @@ coef.DebtFit <- function(object, ...) object@parameters
     }
     m@ownerPre <- .debt_replace(m, x$ownership, m@ownerPre, "ownership")
     .debt_check_grid(m@productID,m@marketID,m@ownerPre)
+    m@debtPre <- .debt_payment(m, x[["debt"]], m@debtPre, "debt")
+    m@financingPre <- .debt_payment(m, x[["financing"]], m@financingPre, "financing")
     if (!is.null(x$bargaining) && m@conduct != "bargaining") stop("Requires bargaining.")
     m@power <- .debt_replace(m, x$bargaining, m@power, "bargaining")
     cost <- .debt_replace(m, x$costs, numeric(n), "costs")
@@ -190,7 +216,10 @@ setMethod("validate_counterfactual","DebtFit",function(object,counterfactual) {
     if (!is(counterfactual,"Counterfactual")) stop("Supply an antitrust counterfactual.")
     validObject(counterfactual)
     for (step in counterfactual@steps) {
-        unknown <- setdiff(names(step@changes), c("ownership","costs","exit","entry","quality","bargaining"))
+        unknown <- setdiff(names(step@changes), c("ownership","costs","exit","entry","quality","bargaining",
+                                                    "debt","financing"))
+        if (!is.null(step@changes[["financing"]]) && object@spec$conduct != "auction2nd")
+            stop("Per-win financing requires auction2nd.")
         if (length(unknown)) stop("Unsupported debt change: ",paste(unknown,collapse=", "))
     }
     invisible(TRUE)

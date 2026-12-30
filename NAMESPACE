@@ -67,3 +67,5 @@ S3method(coef,DebtFit)
 S3method(update,DebtFit)
 importFrom(antitrust,validate_counterfactual,calcQuantities,calcRevenues,calcProducerSurplus,CV,elast,diversion,hhi)
 exportMethods(validate_counterfactual,calcQuantities,calcRevenues,calcProducerSurplus,CV,elast,diversion,hhi,calcPriceDelta)
+
+export(debt_change)

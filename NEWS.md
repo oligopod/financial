@@ -1,3 +1,8 @@
+# financial 0.2.0.9020
+
+- Set incumbent fixed payments and per-win auction financing within a path
+  with `debt_change()`. Fixed payments require unambiguous rows.
+
 # financial 0.2.0.9019
 
 - Convert among all ten debt games with `respecify()`. Keep production

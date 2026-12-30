@@ -1,5 +1,6 @@
 \name{debt-scenarios}
 \alias{debt-scenarios}
+\alias{debt_change}
 \alias{coef.DebtFit}
 \alias{update.DebtFit}
 \alias{respecify,DebtFit-method}
@@ -12,6 +13,7 @@ games. Solve simultaneous changes together. Use \code{\link[antitrust]{add_step}
 when firms can choose again between changes.
 }
 \usage{
+debt_change(debt = NULL, financing = NULL, ..., label = NULL)
 \method{coef}{DebtFit}(object, ...)
 \method{update}{DebtFit}(object, ..., evaluate = TRUE)
 \S4method{respecify}{DebtFit}(object, demand = NULL, conduct = NULL, ...,
@@ -24,7 +26,13 @@ when firms can choose again between changes.
 }
 \arguments{
 \item{object}{A \code{\linkS4class{DebtFit}}.}
-\item{...}{Named inputs to replace in \code{update()}. Reserved otherwise.}
+\item{...}{Named inputs to replace in \code{update()}. For
+\code{debt_change()}, simultaneous fields for \code{antitrust::counterfactual()}.
+Reserved otherwise.}
+\item{debt,financing}{Absolute nonnegative fixed debt contributions and
+per-win auction expenses for incumbents. Supply one value per active row
+or name selected rows. Omitted rows retain their obligations.}
+\item{label}{Optional label for the step.}
 \item{evaluate}{If false, return the call without running it.}
 \item{demand,conduct}{New model choices from \code{\link{model_spec}}.}
 \item{preserve}{Keep production costs by default or match baseline prices
@@ -88,10 +96,22 @@ may set \code{bargpower}. Their defaults are zero and one half.
 At least one active product is required. Unnamed vectors follow current
 active row order with entrants appended. Prefer stable IDs.
 
+Use \code{debt_change()} to set incumbent obligations within a path.
+Replacements precede exit. Debt on an exiting row stays with its continuing
+owner. A product ID spanning several markets can set a per-win expense in
+each market. Use unique row labels or active row order for fixed debt to
+avoid counting a payment twice. Use \code{entrant()} for a new firm's terms.
+
+The \code{DebtMarket} state represents all ten games. The original
+\code{LogitDebt} assumes Logit Bertrand pricing and cannot represent CES
+expenditure shares or auction payments. Both use the same \code{DebtFit}
+interface for scenarios.
+
 Direct vector updates to ownership, debt and financing are described in
 \code{\link{DebtFit-lifecycle}}. Use those separately from a proposal.
 }
 \value{
+\code{debt_change()} returns a one-step \code{Counterfactual}.
 \code{coef()} returns a list. A respecification, evaluated update or one
 simulated step returns a \code{DebtFit}. A multi-step simulation returns an
 \code{\link[antitrust:CounterfactualPath-class]{CounterfactualPath}}. Each result compares its own
@@ -103,6 +123,8 @@ fit <- financial::synthetic_market("logit", "bertrand", seed = 71)
 new_firm <- antitrust::entrant("X", coef(fit)$meanval[1], calcMC(fit)[1])
 first <- antitrust::counterfactual(entry = new_firm, costs = c("2" = -.05))
 path <- antitrust::simulate(fit, antitrust::add_step(first, exit = "X"))
+refinance <- debt_change(debt = c("1" = 0.01))
+calcPrices(antitrust::simulate(fit, antitrust::add_step(first, refinance)))
 calcPrices(path)
 financial_results(antitrust::final_result(path))$prices
 calcPrices(antitrust::respecify(fit, conduct = "moncom"))

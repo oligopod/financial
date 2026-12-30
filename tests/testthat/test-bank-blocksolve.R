@@ -18,3 +18,13 @@ test_that("county and footprint derivatives follow total owner profit in both re
     }
   }
 })
+
+test_that("projected bank rates obey one-sided profit conditions", {
+  grid <- expand.grid(x = c(0,.06,.1), gradient = c(-.03,0,.03), slope = c(-2,3))
+  with(grid, {
+    ok <- (x == 0 & gradient <= 0) | (x == .1 & gradient >= 0) | gradient == 0
+    dx <- .bank_rate_residual(x, gradient, slope, 0, .1)
+    expect_identical(dx == 0, ok)
+    expect_equal(sign(dx[!ok]), sign(gradient[!ok]))
+  })
+})
