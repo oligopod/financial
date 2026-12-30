@@ -217,19 +217,35 @@ setMethod("simulate_steps","DebtFit",function(object,last_result,steps,...) {
         diagnostics=list(fit=object))
 }
 
-# Construct a new baseline at the supplied primitives. Within a demand
-# system keep the original outside mass fixed unless explicitly reset.
+# Construct a new baseline. The default keeps production costs. Matching
+# observed outcomes instead requires inversion of the target equations.
 setMethod("respecify","DebtFit",function(object, demand=NULL, conduct=NULL, ...,
         parameters=NULL, meanval=NULL, alpha=NULL, gamma=NULL, mcPre=NULL,
         debtPre=NULL, ownerPre=NULL, bargpowerPre=NULL, financingPre=NULL,
-        mktSize=NULL, shareOutParm=NULL) {
+        mktSize=NULL, shareOutParm=NULL, preserve=c("costs","baseline"),
+        at=NULL) {
     if (length(list(...))) stop("Unsupported DebtFit respecification.")
     m <- .debt_snapshot(object)
     n <- length(m@productID)
     k <- length(m@mktSize)
     if (is.null(demand)) demand <- m@demand
     if (is.null(conduct)) conduct <- m@conduct
+    source <- m
     spec <- model_spec("debt", demand, conduct)
+    preserve <- match.arg(preserve)
+    transition <- model_transition(model_spec("debt",m@demand,m@conduct), spec, preserve)
+    baseline <- preserve == "baseline"
+    change <- demand != m@demand
+    if (k > 1L && transition$single_market) stop("This debt game requires a single market.")
+    if (baseline && !all(vapply(list(parameters,meanval,mcPre,debtPre,ownerPre,mktSize,
+                                     shareOutParm,at), is.null, logical(1))))
+        stop("Baseline conversion accepts only the target slope, bargaining power and financing.")
+    if (baseline && !change && (!is.null(alpha) || !is.null(gamma)))
+        stop("Baseline conversion within demand retains the source slope.")
+    require_power <- "bargpowerPre" %in% transition$required_arguments
+    if (require_power && is.null(bargpowerPre))
+        stop("Supply bargpowerPre to convert the baseline to bargaining.")
+    if (!is.null(bargpowerPre) && conduct != "bargaining") stop("bargpowerPre requires bargaining.")
     if (!is.null(parameters)) {
         keys <- c("meanval","alpha","gamma","shareOutParm","referencePrices","logOutside")
         if (!is.list(parameters) || !length(parameters) || is.null(names(parameters)) ||
@@ -241,15 +257,21 @@ setMethod("respecify","DebtFit",function(object, demand=NULL, conduct=NULL, ...,
         gamma <- parameters$gamma
         shareOutParm <- parameters$shareOutParm
     }
-    if (demand != m@demand) {
-        if (is.null(meanval) || (if (demand == "ces") is.null(gamma) else is.null(alpha)) ||
-            is.null(mktSize)) stop("Changing demand requires meanval, the new slope and mktSize in target units.")
+    translate <- change && is.null(meanval) && is.null(mktSize) && !baseline
+    if (!is.null(at) && !translate) stop("Use at only for a fixed-cost demand conversion.")
+    if (change) {
+        key <- if (demand == "ces") "gamma" else "alpha"
+        if (is.null(switch(key, gamma = gamma, alpha = alpha)))
+            stop("Changing demand requires the target slope ", key, ".")
+        if (xor(is.null(meanval),is.null(mktSize))) stop("Supply both meanval and mktSize or neither.")
+        if (translate && (!is.null(parameters$referencePrices) || !is.null(parameters$logOutside) ||
+                          !is.null(shareOutParm)))
+            stop("Automatic demand conversion retains the outside law. Use at for reference prices.")
         m@slopes <- list(meanval=rep(NA_real_, n))
     }
-    if (k > 1L && (conduct %in% c("cournot","auction2nd") ||
-        (conduct == "bargaining" && demand == "logit"))) stop("This debt game requires a single market.")
     if (conduct != m@conduct) {
-        m@power <- rep(if (conduct == "bargaining") .5 else 0,n)
+        power <- if (require_power) NA_real_ else if (conduct == "bargaining") .5 else 0
+        m@power <- rep(power,n)
         m@financingPre <- numeric(n)
     }
     m@conduct <- spec$conduct
@@ -282,7 +304,34 @@ setMethod("respecify","DebtFit",function(object, demand=NULL, conduct=NULL, ...,
         m@slopes$logOutside <- .market_vector(sorted(parameters$logOutside),k,"logOutside",-Inf)
     if (!is.null(parameters$referencePrices)) m@slopes$logOutside <- .market_index(m,
         .market_vector(parameters$referencePrices,n,"referencePrices",0,TRUE))$logB
-    out <- .market_fit(.debt_change(m,list(bargaining=bargpowerPre)),"respecify")
+    if (baseline) {
+        m@power <- .market_vector(replace(bargpowerPre,m@power,"bargaining"),n,"bargpowerPre")
+        if (any(m@power >= 1)) stop("Buyer powers must be in [0,1).")
+        m <- .debt_translate_baseline(source,m)
+    } else {
+        if (translate) {
+            p <- if (is.null(at)) source@pricePre else
+                .market_vector(.debt_replace(source,at,rep(NA_real_,n),"at"),n,"at",0,TRUE)
+            m <- .debt_translate_costs(source,m,p)
+            transition$at <- p
+        }
+        m <- .debt_change(m,list(bargaining=bargpowerPre))
+    }
+    out <- .market_fit(m,"respecify")
+    if (change || source@conduct != conduct || baseline) {
+        # Overrides are explicit respecifications, not retained primitives.
+        supplied <- list(meanval=meanval, alpha=alpha, gamma=gamma, mktSize=mktSize,
+            mcPre=mcPre, debtPre=debtPre, ownerPre=ownerPre, shareOutParm=shareOutParm,
+            bargpowerPre=bargpowerPre, financingPre=financingPre,
+            logOutside=parameters$logOutside, referencePrices=parameters$referencePrices)
+        transition$supplied <- names(supplied)[!vapply(supplied,is.null,logical(1))]
+        transition$retain <- setdiff(transition$retain,transition$supplied)
+        if (change && !translate && !baseline) {
+            transition$kind <- "explicit"
+            transition$derived <- character()
+        }
+        out@diagnostics$transition <- transition
+    }
     out@parameters$priceOutside <- NULL
     out@parameters$controls <- out@parameters$specified <- NULL
     out

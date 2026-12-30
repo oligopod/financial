@@ -81,6 +81,31 @@ on matched draws, use `antitrust::simulate_markets(10, seed = 71,
 generator = financial::synthetic_market, demand = "all", conduct = "all")`.
 Inspect the batch diagnostics for rejected draws.
 
+## Convert a fitted market
+
+Which market facts should stay fixed when conduct changes? Use
+`preserve = "baseline"` to compare merger predictions starting from
+the same reported prices and expected units. The target equations imply
+new costs. Use the default `preserve = "costs"` to hold production costs
+fixed and let equilibrium prices and purchases change.
+
+```r
+f <- financial::synthetic_market("logit", "bertrand", seed = 71)
+same_sales <- antitrust::respecify(f, demand = "ces", conduct = "cournot",
+                                    gamma = 5, preserve = "baseline")
+same_costs <- antitrust::respecify(f, demand = "ces", conduct = "cournot",
+                                    gamma = 5, preserve = "costs")
+sapply(list(source = f, baseline = same_sales, costs = same_costs), calcPrices)
+```
+
+Switching demand requires a target slope, `gamma` for CES or `alpha`
+for Logit. The converter derives quality weights and market size. In
+fixed-cost mode the demand systems match at a common vector of prices
+before solving the new game. Baseline mode checks that target costs
+are feasible and that expected quantities match. Use
+`financial::model_transition(from, to, preserve = "baseline")` with two
+financial debt specifications to inspect the inputs and market limits.
+
 ## Simulate a merger with debt
 
 Three firms each sell one product at 10 per unit with a 50% margin and

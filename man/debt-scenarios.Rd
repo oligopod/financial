@@ -17,7 +17,8 @@ when firms can choose again between changes.
 \S4method{respecify}{DebtFit}(object, demand = NULL, conduct = NULL, ...,
     parameters = NULL, meanval = NULL, alpha = NULL, gamma = NULL,
     mcPre = NULL, debtPre = NULL, ownerPre = NULL, bargpowerPre = NULL,
-    financingPre = NULL, mktSize = NULL, shareOutParm = NULL)
+    financingPre = NULL, mktSize = NULL, shareOutParm = NULL,
+    preserve = c("costs", "baseline"), at = NULL)
 \S4method{validate_counterfactual}{DebtFit}(object, counterfactual)
 \S4method{simulate_steps}{DebtFit}(object, last_result, steps, ...)
 }
@@ -26,6 +27,11 @@ when firms can choose again between changes.
 \item{...}{Named inputs to replace in \code{update()}. Reserved otherwise.}
 \item{evaluate}{If false, return the call without running it.}
 \item{demand,conduct}{New model choices from \code{\link{model_spec}}.}
+\item{preserve}{Keep production costs by default or match baseline prices
+and expected units. See \code{\link{model_transition}}.}
+\item{at}{Positive reference prices for a fixed-cost demand conversion.
+Use fitted row order or name every row by label or product ID. Defaults
+to the reported pre-change prices.}
 \item{parameters}{Optional list of demand parameters in place of individual
 arguments. After a product change, \code{logOutside} records the log of the
 original inside index used to scale outside odds. Alternatively,
@@ -37,7 +43,8 @@ one per market, optionally named by market ID.}
 fixed debt and owner IDs. A named product ID applies to all its markets.
 Use row labels or fitted order for market-specific contributions.}
 \item{bargpowerPre,financingPre}{Buyer powers for bargaining or per-win
-expenses for auctions. Switching conduct resets these to the target defaults.}
+expenses for auctions. When entering
+bargaining in baseline mode, specify powers for all products.}
 \item{mktSize}{Potential units for Logit, expenditure for CES, by market.}
 \item{shareOutParm}{Positive Beta shape parameters at the original benchmark.}
 \item{counterfactual}{An \code{antitrust} proposal. Validation checks the
@@ -49,10 +56,13 @@ steps used by the path solver. Normally call \code{simulate()} instead.}
 \code{coef()} returns the stored demand parameters. \code{update()} reruns
 a recorded calibration with revised observations in original input order.
 For fits without a recorded calibration it calls \code{respecify()}, which
-solves a new baseline from primitives in fitted order. Changing demand
-requires new \code{meanval}, slope and market size in target units.
-Within a demand system, changes preserve the distribution of outside utility
-unless the benchmark or Beta law is explicitly reset.
+solves a new baseline from primitives in fitted order. To convert
+demand, supply the new slope. See \code{\link{model_transition}} for
+the two ways of computing target market size and quality.
+Alternatively, supply both \code{meanval} and \code{mktSize} explicitly
+alongside the target slope in fixed-cost mode. This bypasses the automatic
+conversion. Within a demand system, the default mode preserves outside
+utility unless the benchmark or Beta law is explicitly reset.
 
 \code{simulate(fit, counterfactual(...))} starts from the pre-change market.
 The \code{ownership}, \code{costs}, \code{bargaining} and \code{quality}

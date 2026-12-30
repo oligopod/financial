@@ -1,3 +1,10 @@
+# financial 0.2.0.9019
+
+- Convert among all ten debt games with `respecify()`. Keep production
+  costs or match reported prices and expected units. Changing demand
+  requires a target slope. Use `financial::model_transition()` to inspect
+  what carries over and which inputs the target needs.
+
 # financial 0.2.0.9018
 
 - Use antitrust proposals for entry, exit, ownership, cost, quality and

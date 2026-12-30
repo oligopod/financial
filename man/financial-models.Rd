@@ -72,6 +72,7 @@ Use \code{simulate()} for ownership and payment changes.
 Name ownership and payment vectors by unique product ID, or supply
 \code{updates} keyed by product and market. Unnamed vectors use fitted order.
 See \code{\link{DebtFit-lifecycle}} for the matching rules.
+For demand and conduct conversions see \code{\link{model_transition}}.
 For entry, exit and quality see \code{\link{debt-scenarios}}.
 For expected sales and welfare see \code{\link{debt-outcomes}}.
 Proposals with different product sets include a market column, absent

@@ -17,7 +17,8 @@
 #' Debt inputs are product-row payment contributions summed by owner. Bank inputs
 #' use supplied point estimates or draws; no Stan toolchain is needed for numeric
 #' vector/matrix/data.frame inputs. Both families support single-step `simulate()`;
-#' `simulate_steps()` and `respecify()` are unsupported.
+#' debt fits also support sequential scenarios and conversion through
+#' `respecify()`. See [model_transition()].
 #'
 #' @seealso [debt_fit()], [bank_fit()], [logit.debt()]
 #' @keywords internal
