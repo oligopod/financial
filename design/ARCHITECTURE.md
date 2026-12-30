@@ -1,4 +1,7 @@
-The current bank economics and public inputs are described in [the bank model mapping](STAN-BANKFIT-MAPPING.md). Bank descriptions below document the original migration.
+> **Historical migration blueprint.** This document records the original debt
+> and bank design decisions. For current construction, inputs, and reporting,
+> see the [financial reference](https://oligopod.github.io/financial/reference/index.html)
+> and [bank model mapping](STAN-BANKFIT-MAPPING.md).
 
 # `financial` package — frozen migration architecture
 

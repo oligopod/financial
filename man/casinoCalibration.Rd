@@ -56,8 +56,52 @@ The historical debt demand optimizer returned code 52 in a replay.
 The separate standard Logit model implies three negative slot costs.
 These inputs preserve the historical comparison for replication.
 For a new calibration using the rounded tables see \code{\link{casinos}}.
+
+For joins, \code{casinos} has one row per property. Its \code{effects}
+attribute and \code{casinoCalibration$products} each have one row per
+property and game. Match \code{Ballys} to \code{"Bally's"} and leave
+\code{Harrahs} as spelled. Owner labels also differ. The rounded data
+use \code{Landrys} and call the merged owner \code{Caesars}. The
+corresponding historical labels are \code{"Landry's"} and
+\code{Eldorado}. The ownership groups agree before and after the merger.
+Keep one debt payment per property when moving between the two layouts.
+}
+\examples{
+rounded <- casinos
+x <- casinoCalibration$products
+property <- ifelse(x$productID == "Bally's", "Ballys", x$productID)
+slots <- x$marketID == "slots"
+
+# Match the nine property rows and check debt payments once per property.
+i <- match(property, rounded$property)
+debt <- c("debtPre", "debtPost")
+stopifnot(!anyNA(i), !anyDuplicated(rounded$property),
+          identical(sort(property[slots]), sort(rounded$property)),
+          all(x[!slots, debt] == 0),
+          all(abs(x[slots, debt] - rounded[i[slots], debt]) < .05))
+data.frame(property = property[slots], productID = x$productID[slots],
+           roundedOwnerPost = rounded$ownerPost[i[slots]],
+           historicalOwnerPost = x$ownerPost[slots])
+
+# Verify common ownership by comparing groups for both games.
+same_owner <- function(owner) outer(owner, owner, "==")
+stopifnot(identical(same_owner(x$ownerPre), same_owner(rounded$ownerPre[i])),
+          identical(same_owner(x$ownerPost), same_owner(rounded$ownerPost[i])))
+
+# Join the 18 game-level effects on both property and game.
+keys <- c("property", "market")
+prices <- data.frame(property, market = x$marketID, observedPrice = x$prices)
+effects <- attr(rounded, "effects")
+stopifnot(!anyDuplicated(prices[keys]), !anyDuplicated(effects[keys]))
+comparison <- merge(prices, effects, by = keys)
+stopifnot(nrow(comparison) == nrow(prices), nrow(comparison) == nrow(effects))
+head(comparison[c(keys, "observedPrice", "priceObserved")])
 }
 \references{
 \insertAllCited{}
+}
+\seealso{
+\code{\link{casinos}} for rounded inputs and Table 5 effects,
+\code{\link{DebtFit-class}} for the fitted pricing model.
 }
 \keyword{datasets}

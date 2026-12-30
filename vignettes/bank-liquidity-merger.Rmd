@@ -119,6 +119,11 @@ fmt <- function(x, digits = 2) formatC(x, format = "f", digits = digits, big.mar
 Rate levels and changes in the first table are in percentage points. A change
 of 0.01 percentage points equals one basis point.
 
+In the second table, `Break_Even_Cost_bps` is the annual treasury shortfall
+cost savings after repricing, expressed in basis points of the merging
+banks' combined assets. In the difference row it measures the additional
+savings from pooling at the new rates.
+
 - **Loans.** Both banks start at `r fmt(loan_a$Pre_Rate)`%. With a common
   owner and separate treasuries, A charges `r fmt(loan_a$Comp_Rate)`% and B
   charges `r fmt(loan_b$Comp_Rate)`%. Pooling raises A's rate by

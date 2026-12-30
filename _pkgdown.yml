@@ -15,7 +15,7 @@ navbar:
     ioverse:
       text: ioverse
       menu:
-      - text: Oligopod home
+      - text: ioverse guide
         href: https://oligopod.github.io/ioverse/
       - text: Installation and checks
         href: https://github.com/oligopod/ioverse
@@ -36,6 +36,36 @@ navbar:
     intro:
       text: Get started
       href: articles/debt-default-merger.html
+reference:
+- title: Model construction and comparison
+  contents:
+  - financial-models
+  - FinancialFit-class
+  - compare
+- title: Debt and default risk
+  contents:
+  - debt_fit
+  - DebtFit-class
+  - DebtFit-lifecycle
+  - logit.debt
+  - LogitDebt-class
+  - LogitDebt-methods
+  - LogitDebt-summary
+  - plotBeta
+- title: Bank pricing and liquidity
+  contents:
+  - bank_fit
+  - BankFit-class
+  - BankFit-lifecycle
+  - BankMarket-class
+  - BankMarket-methods
+  - bank_merger_draw
+  - calc_portfolio_liquidity
+  - simulate_beta_portfolio_liquidity
+- title: Atlantic City casino merger
+  contents:
+  - casinos
+  - casinoCalibration
 articles:
 - title: Financial merger tasks
   contents:

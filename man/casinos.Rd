@@ -88,6 +88,6 @@ aggregate(cbind(debtPre, debtPost) ~ ownerPost, d, sum)
 \insertAllCited{}
 }
 \seealso{
-\code{\link{debt_fit}}
+\code{\link{debt_fit}}, \code{\link{casinoCalibration}}
 }
 \keyword{datasets}

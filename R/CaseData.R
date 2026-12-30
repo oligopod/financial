@@ -53,7 +53,7 @@
 #' @source \insertCite{debt2025;textual}{financial}, Section 4, Tables 4 and 5 and Appendix E.4--E.5,
 #' supplied the data and benchmarks. The published article is \insertCite{debt2026;textual}{financial}.
 #' @references \insertAllCited{}
-#' @seealso \code{\link{debt_fit}}
+#' @seealso \code{\link{debt_fit}}, \code{\link{casinoCalibration}}
 #' @examples
 #' # Taragin et al. (2025), Table 5. Reweight by postmerger wagers.
 #' d <- casinos
@@ -101,6 +101,15 @@
 #' These inputs preserve the historical comparison for replication.
 #' For a new calibration using the rounded tables see \code{\link{casinos}}.
 #'
+#' For joins, \code{casinos} has one row per property. Its \code{effects}
+#' attribute and \code{casinoCalibration$products} each have one row per
+#' property and game. Match \code{Ballys} to \code{"Bally's"} and leave
+#' \code{Harrahs} as spelled. Owner labels also differ. The rounded data
+#' use \code{Landrys} and call the merged owner \code{Caesars}. The
+#' corresponding historical labels are \code{"Landry's"} and
+#' \code{Eldorado}. The ownership groups agree before and after the merger.
+#' Keep one debt payment per property when moving between the two layouts.
+#'
 #' @format A list containing an 18-row data frame \code{products}, named
 #' market sizes \code{mktSize} (millions of dollars wagered), debt-model
 #' price slopes \code{alpha}, two Beta shapes \code{shareOutParm} for
@@ -121,4 +130,36 @@
 #' to millions of dollars and added reconstructed calibration estimates.
 #' See \code{data-raw/casinoCalibration.R} in the package repository.
 #' @references \insertAllCited{}
+#' @seealso \code{\link{casinos}} for rounded inputs and Table 5 effects,
+#'   \code{\link{DebtFit-class}} for the fitted pricing model.
+#' @examples
+#' rounded <- casinos
+#' x <- casinoCalibration$products
+#' property <- ifelse(x$productID == "Bally's", "Ballys", x$productID)
+#' slots <- x$marketID == "slots"
+#'
+#' # Match the nine property rows and check debt payments once per property.
+#' i <- match(property, rounded$property)
+#' debt <- c("debtPre", "debtPost")
+#' stopifnot(!anyNA(i), !anyDuplicated(rounded$property),
+#'           identical(sort(property[slots]), sort(rounded$property)),
+#'           all(x[!slots, debt] == 0),
+#'           all(abs(x[slots, debt] - rounded[i[slots], debt]) < .05))
+#' data.frame(property = property[slots], productID = x$productID[slots],
+#'            roundedOwnerPost = rounded$ownerPost[i[slots]],
+#'            historicalOwnerPost = x$ownerPost[slots])
+#'
+#' # Verify common ownership by comparing groups for both games.
+#' same_owner <- function(owner) outer(owner, owner, "==")
+#' stopifnot(identical(same_owner(x$ownerPre), same_owner(rounded$ownerPre[i])),
+#'           identical(same_owner(x$ownerPost), same_owner(rounded$ownerPost[i])))
+#'
+#' # Join the 18 game-level effects on both property and game.
+#' keys <- c("property", "market")
+#' prices <- data.frame(property, market = x$marketID, observedPrice = x$prices)
+#' effects <- attr(rounded, "effects")
+#' stopifnot(!anyDuplicated(prices[keys]), !anyDuplicated(effects[keys]))
+#' comparison <- merge(prices, effects, by = keys)
+#' stopifnot(nrow(comparison) == nrow(prices), nrow(comparison) == nrow(effects))
+#' head(comparison[c(keys, "observedPrice", "priceObserved")])
 "casinoCalibration"

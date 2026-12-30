@@ -247,8 +247,9 @@ corrected <- with_overall(rbind(Base = no_debt, Fixed = price_index(pooled),
 published <- rbind(Base = c(3.7, 0.4, 3.1), Fixed = c(3.0, 1.4, 2.7),
                    Observed = c(3.5, 1.8, 3.2))
 knitr::kable(cbind(published, corrected), digits = c(1, 1, 1, 3, 3, 3),
-    col.names = c("Slots", "Tables", "Overall", "Slots", "Tables", "Overall"),
-    caption = "Price changes (%). Figure 6 on the left, corrected estimates on the right.")
+    col.names = c("Figure 6 slots", "Figure 6 tables", "Figure 6 overall",
+                  "Corrected slots", "Corrected tables", "Corrected overall"),
+    caption = "Published and corrected price changes (%).")
 ```
 
 Fixed payments now give a **3.376%** overall increase, about **0.28 percentage
@@ -271,6 +272,7 @@ Use 100% slot margin targets for those three properties and leave rivals'
 slot margins and Bally's table margin missing. Give the premerger outside shares
 independent uniform distributions. The two markets have separate price
 slopes, but a casino's earnings from both games cover the same debt payment.
+For this exercise, **Base** sets payments to zero within the debt model.
 
 ```{r casino-fit}
 d <- financial::casinos
@@ -300,9 +302,9 @@ uses default-adjusted shares (`insideOnly = FALSE`). To distinguish rows
 with the same property label in the two games, use
 `cbind(marketID = fixed@model@marketID, financial::financial_results(fixed)$prices)`.
 
-Here Base sets payments to zero within the debt model. This exercise changes
-the outside-share distribution, the cost and demand calibration and the
-precision of the inputs. The results need not match the first exercise.
+This exercise changes the outside-share distribution, the cost and demand
+calibration and the precision of the inputs. The results can differ from
+the historical-calibration exercise.
 
 ```{r casino-refit}
 refitted <- with_overall(rbind(Base = price_index(base), Fixed = price_index(fixed),
