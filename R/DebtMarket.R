@@ -78,6 +78,8 @@ setClass("DebtMarket", slots = c(
     fields <- c(key, "meanval", "shareOutParm")
     if (!missing(parameters) && "referencePrices" %in% names(parameters))
         fields <- c(fields, "referencePrices")
+    else if (!missing(parameters) && "logOutside" %in% names(parameters))
+        fields <- c(fields, "logOutside")
     if (missing(parameters) || !is.list(parameters) || anyDuplicated(names(parameters)) ||
         !setequal(names(parameters), fields))
         stop("Supply parameters with ", key, ", meanval and shareOutParm.")
@@ -94,6 +96,8 @@ setClass("DebtMarket", slots = c(
     v <- .market_vector(parameters$meanval, n, "meanval", if (ces) 0 else -Inf, TRUE)
     m@slopes <- list(meanval = v[input$i])
     m@slopes[[key]] <- slope
+    if ("logOutside" %in% fields)
+        m@slopes$logOutside <- .market_vector(parameters$logOutside,k,"logOutside",-Inf)
     if ("referencePrices" %in% fields)
         m@slopes$referencePrices <- .market_vector(parameters$referencePrices,
             n, "referencePrices", strict = TRUE)[input$i]
@@ -177,6 +181,24 @@ setMethod("calcShares", "DebtMarket", function(object, pre = TRUE, revenue = FAL
                                                insideOnly = FALSE, outSideOnly = FALSE) {
     p <- calcPrices(object, pre)
     st <- .market_state(object, pre, p)
+    if (object@demand == "logit" && object@conduct == "bertrand") {
+        # Match LogitDebt's survival-weighted pricing shares, including
+        # after a change in the active row set. Sales use calcQuantities().
+        rownames(st$outside) <- as.character(seq_along(object@mktSize))
+        if (outSideOnly) return(st$outside)
+        s <- .market_index(object,p)$s
+        owner <- if (pre) object@ownerPre else object@ownerPost
+        if (insideOnly) return(stats::setNames(s,object@labels))
+        i <- cbind(match(object@marketID,unique(object@marketID)),
+                   match(owner,colnames(st$outside)))
+        s <- s * (1-st$outside[i])
+        if (revenue) {
+            outside <- object@slopes$priceOutside
+            if (is.null(outside)) outside <- 0
+            s <- p*s/sum(p*s,outside*(1-sum(s)),na.rm=TRUE)
+        }
+        return(stats::setNames(s,object@labels))
+    }
     if (outSideOnly) return(st$outside)
     s <- if (revenue) st$revenue else st$units
     if (insideOnly || (revenue != (object@demand == "ces"))) {

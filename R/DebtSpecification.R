@@ -12,6 +12,8 @@
     fields <- c("alpha", "meanval", "shareOutParm")
     if (!missing(parameters) && "referencePrices" %in% names(parameters))
         fields <- c(fields, "referencePrices")
+    else if (!missing(parameters) && "logOutside" %in% names(parameters))
+        fields <- c(fields, "logOutside")
     if (missing(parameters) || !is.list(parameters) || anyDuplicated(names(parameters)) ||
         !setequal(names(parameters), fields))
         stop("Supply parameters with alpha, meanval and shareOutParm.", call. = FALSE)
@@ -66,6 +68,8 @@
         debtPre = debt, debtPost = debt, mktSize = size, shareOutParm = unname(shape),
         slopes = list(alpha = alpha, meanval = meanval, specified = TRUE),
         parmsStart = c(alpha, shape))
+    if ("logOutside" %in% fields)
+        model@slopes$logOutside <- .market_vector(parameters$logOutside,k,"logOutside",-Inf)
     if ("referencePrices" %in% fields)
         model@slopes$referencePrices <- .market_vector(parameters$referencePrices,
             n, "referencePrices", strict = TRUE)[i]

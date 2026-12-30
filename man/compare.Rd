@@ -23,8 +23,10 @@ from the preceding state. Auto selects initial for one input and final for sever
 \item{from,to}{Optional step numbers or unique labels. Zero denotes the initial state.}
 }
 \details{
-Ordinary Logit Bertrand debt fits use default-adjusted quantity shares.
-Synthetic fits and the other debt games use expected quantities to weight prices. BankFit compares \code{Pre_Rate} with the pooled
+Debt comparisons use unconditional expected sales to weight prices.
+Operating profits include financing costs on winning and precede fixed payments.
+Use \code{CV()} for multiple markets. See \code{\link{debt-outcomes}} for
+the interpretation of CES auction price indices. BankFit compares \code{Pre_Rate} with the pooled
 \code{Full_Rate}. To isolate common ownership with separate treasuries,
 inspect \code{Comp_Rate} in \code{financial_results(fit)$draws$rates}.
 Loan and deposit rates are percentages, rate changes are percentage points

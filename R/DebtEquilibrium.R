@@ -547,7 +547,9 @@ setMethod(
     }
     log_ratio <- numeric(nMarkets)
     benchmark <- object@slopes$referencePrices
-    if (!pre || !is.null(benchmark)) {
+    if (!is.null(object@slopes$logOutside)) {
+        log_ratio <- unname(peak + log(inside_sum) - object@slopes$logOutside)
+    } else if (!pre || !is.null(benchmark)) {
         if (is.null(benchmark)) benchmark <- object@pricePre
         reference <- matrix(mval + slopes * benchmark, nrow = nMarkets)
         ref_peak <- apply(reference, 1, max)
@@ -820,25 +822,25 @@ setMethod(
 #' @rdname LogitDebt-methods
 #' @export
 setMethod("calcPrices", "DebtFit", function(object, pre = TRUE, isMax = FALSE, ...) {
-    calcPrices(object@model, pre = pre, isMax = isMax, ...)
+    calcPrices(.debt_endpoint(object,pre), pre = pre, isMax = isMax, ...)
 })
 
 #' @rdname LogitDebt-methods
 #' @export
 setMethod("calcShares", "DebtFit", function(object, pre = TRUE, revenue = FALSE,
                                             insideOnly = FALSE, outSideOnly = FALSE) {
-    calcShares(object@model, pre = pre, revenue = revenue,
+    calcShares(.debt_endpoint(object,pre), pre = pre, revenue = revenue,
                insideOnly = insideOnly, outSideOnly = outSideOnly)
 })
 
 #' @rdname LogitDebt-methods
 #' @export
 setMethod("calcMC", "DebtFit", function(object, pre = TRUE) {
-    calcMC(object@model, pre = pre)
+    calcMC(.debt_endpoint(object,pre), pre = pre)
 })
 
 #' @rdname LogitDebt-methods
 #' @export
 setMethod("calcMargins", "DebtFit", function(object, pre = TRUE, level = FALSE) {
-    calcMargins(object@model, pre = pre, level = level)
+    calcMargins(.debt_endpoint(object,pre), pre = pre, level = level)
 })

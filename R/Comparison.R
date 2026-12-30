@@ -4,16 +4,14 @@ NULL
 
 #' @export
 setMethod("comparison_data", "DebtFit", function(object, request) {
-    model <- object@model
     state <- function(pre) {
-        p <- if (pre) model@pricePre else model@pricePost
-        if (is(model, "DebtMarket") || !is.null(object@diagnostics$synthetic))
-            return(antitrust::comparison_state(model@productID, p, market = model@marketID,
-                quantity = .debt_units(model, pre), margin = calcMargins(model, pre)))
-        antitrust::comparison_state(model@productID, p, market = model@marketID,
-            weight = calcShares(model, pre = pre, revenue = FALSE))
+        d <- .debt_outcome(object,pre)
+        antitrust::comparison_state(d$product,d$price,market=d$market,
+            quantity=d$quantity,profit=d$profit,margin=d$margin)
     }
-    list(pre = state(TRUE), post = state(FALSE))
+    welfare <- if ("consumer_welfare" %in% request$outcomes && request$market)
+        -CV(object) else NA_real_
+    list(pre=state(TRUE),post=state(FALSE),welfare=welfare)
 })
 
 #' @export

@@ -28,6 +28,7 @@
 # U describes participation at a fixed benchmark in matched experiments.
 # Ordinary fits continue to use their own premerger equilibrium as benchmark.
 .market_shift <- function(m, pre, index, baseline) {
+    if (!is.null(m@slopes$logOutside)) return(index$logB - m@slopes$logOutside)
     reference <- m@slopes$referencePrices
     if (is.null(reference)) {
         if (pre) return(numeric(length(m@mktSize)))
@@ -67,10 +68,12 @@
     outside <- matrix(0, k, length(D), dimnames = list(unique(m@marketID), names(D)))
     g <- outside
     for (i in seq_along(D)) {
-        moments <- .debt_survival_moments(A[, i], D[i], shape, log_ratio = shift)
+        moments <- do.call(.debt_survival_moments, c(list(A[, i], D[i], shape,
+            log_ratio = shift), m@slopes$controls))
         g[, i] <- moments$g
         outside[, i] <- moments$h / moments$g
-        risk[, i] <- .debt_survival_moments(A[, i], D[i], shape, risk = TRUE, log_ratio = shift)
+        risk[, i] <- do.call(.debt_survival_moments, c(list(A[, i], D[i], shape,
+            risk = TRUE, log_ratio = shift), m@slopes$controls))
     }
     effective <- c((S * (1 - outside))[, group, drop = FALSE])
     if (m@conduct == "moncom") effective[] <- 0
@@ -126,7 +129,7 @@
 # CES inverse demand. At fixed quantities all prices are multiplied by r.
 # With Y the inside share at expected prices, y = r Y solves
 # 1-y = exp(logOdds) y^gamma / Y^(gamma-1). Solve in log outside odds.
-.ces_inside <- function(logOdds, gamma, logY) {
+.ces_inside <- function(logOdds, gamma, logY, logOutside = FALSE) {
     b <- logOdds - (gamma - 1) * logY
     x <- pmin(b, b / gamma)
     for (i in 1:30) {
@@ -137,6 +140,7 @@
     }
     if (any(!is.finite(dx)) || max(abs(dx)) > 1e-8)
         .debt_stop("integration_failure", "CES inverse demand did not converge.")
+    if (logOutside) return(stats::plogis(x,log.p=TRUE))
     stats::plogis(-x)
 }
 

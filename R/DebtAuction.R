@@ -35,20 +35,14 @@
         # benchmark uses the reported (quantity-weighted) payment.
         ref <- m@slopes$referencePrices
         if (is.null(ref)) ref <- if (pre) p else m@pricePre
-        shift <- index$logB - .market_index(m, ref)$logB
+        shift <- if (!is.null(m@slopes$logOutside)) index$logB - m@slopes$logOutside else
+            index$logB - .market_index(m, ref)$logB
         # B and Z below are measured relative to the aggregate cost index.
         evaluate <- function(y) {
             z <- y - shift
-            lo <- z
-            hi <- pmax(z, 0) + log1p(exp(-abs(z)))
-            for (i in 1:55) {
-                b <- (lo + hi) / 2
-                share <- stats::plogis(outer(-b, log(S), "+"))
-                high <- rowSums(share) < -expm1(z - b)
-                hi[high] <- b[high]
-                lo[!high] <- b[!high]
-            }
-            discount <- exp(stats::plogis(outer(b, log(S), "-"), log.p = TRUE) / (gamma - 1))
+            draw <- .ces_auction_draw(z,S,gamma)
+            share <- draw$share
+            discount <- draw$discount
             cbind(share, share * discount)
         }
         value <- .market_integral(shape, evaluate, shift = shift)
@@ -80,4 +74,27 @@
     list(residual = p - payment, check = "payment identity", risk = risk,
          outside = matrix(outside, 1L, length(D), dimnames = list(m@marketID[1], firms)),
          units = units, revenue = payment * units)
+}
+
+.ces_auction_draw <- function(z, S, gamma) {
+    if (length(S)==1L) {
+        # B^2 = Z(B+1). Avoid subtracting near-unit shares in the lower tail.
+        b <- z
+        i <- z < 40
+        b[i] <- z[i]/2 + asinh(exp(z[i]/2)/2)
+        share <- matrix(stats::plogis(-b),ncol=1L)
+        discount <- matrix(exp(stats::plogis(b,log.p=TRUE)/(gamma-1)),ncol=1L)
+        return(list(logIndex=b,share=share,discount=discount))
+    }
+    lo <- z
+    hi <- pmax(z, 0) + log1p(exp(-abs(z)))
+    for (i in 1:55) {
+        b <- (lo + hi) / 2
+        share <- stats::plogis(outer(-b, log(S), "+"))
+        high <- rowSums(share) < -expm1(z - b)
+        hi[high] <- b[high]
+        lo[!high] <- b[!high]
+    }
+    discount <- exp(stats::plogis(outer(b, log(S), "-"), log.p = TRUE) / (gamma - 1))
+    list(logIndex = b, share = share, discount = discount)
 }

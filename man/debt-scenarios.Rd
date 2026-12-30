@@ -1,0 +1,99 @@
+\name{debt-scenarios}
+\alias{debt-scenarios}
+\alias{coef.DebtFit}
+\alias{update.DebtFit}
+\alias{respecify,DebtFit-method}
+\alias{validate_counterfactual,DebtFit-method}
+\alias{simulate_steps,DebtFit-method}
+\title{Entry, exit, changes in demand and sequential debt scenarios}
+\description{
+Use \code{\link[antitrust]{counterfactual}} with any of the ten debt
+games. Solve simultaneous changes together. Use \code{\link[antitrust]{add_step}}
+when firms can choose again between changes.
+}
+\usage{
+\method{coef}{DebtFit}(object, ...)
+\method{update}{DebtFit}(object, ..., evaluate = TRUE)
+\S4method{respecify}{DebtFit}(object, demand = NULL, conduct = NULL, ...,
+    parameters = NULL, meanval = NULL, alpha = NULL, gamma = NULL,
+    mcPre = NULL, debtPre = NULL, ownerPre = NULL, bargpowerPre = NULL,
+    financingPre = NULL, mktSize = NULL, shareOutParm = NULL)
+\S4method{validate_counterfactual}{DebtFit}(object, counterfactual)
+\S4method{simulate_steps}{DebtFit}(object, last_result, steps, ...)
+}
+\arguments{
+\item{object}{A \code{\linkS4class{DebtFit}}.}
+\item{...}{Named inputs to replace in \code{update()}. Reserved otherwise.}
+\item{evaluate}{If false, return the call without running it.}
+\item{demand,conduct}{New model choices from \code{\link{model_spec}}.}
+\item{parameters}{Optional list of demand parameters in place of individual
+arguments. After a product change, \code{logOutside} records the log of the
+original inside index used to scale outside odds. Alternatively,
+\code{referencePrices} resets that benchmark at the supplied prices.}
+\item{meanval}{Logit utility intercepts or positive CES weights.}
+\item{alpha,gamma}{Negative Logit price slopes or CES elasticities above one,
+one per market, optionally named by market ID.}
+\item{mcPre,debtPre,ownerPre}{Baseline production costs, row contributions to
+fixed debt and owner IDs. A named product ID applies to all its markets.
+Use row labels or fitted order for market-specific contributions.}
+\item{bargpowerPre,financingPre}{Buyer powers for bargaining or per-win
+expenses for auctions. Switching conduct resets these to the target defaults.}
+\item{mktSize}{Potential units for Logit, expenditure for CES, by market.}
+\item{shareOutParm}{Positive Beta shape parameters at the original benchmark.}
+\item{counterfactual}{An \code{antitrust} proposal. Validation checks the
+types of changes. Each step checks names and values against the active market.}
+\item{last_result,steps}{The previous result or \code{NULL}, and the ordered
+steps used by the path solver. Normally call \code{simulate()} instead.}
+}
+\details{
+\code{coef()} returns the stored demand parameters. \code{update()} reruns
+a recorded calibration with revised observations in original input order.
+For fits without a recorded calibration it calls \code{respecify()}, which
+solves a new baseline from primitives in fitted order. Changing demand
+requires new \code{meanval}, slope and market size in target units.
+Within a demand system, changes preserve the distribution of outside utility
+unless the benchmark or Beta law is explicitly reset.
+
+\code{simulate(fit, counterfactual(...))} starts from the pre-change market.
+The \code{ownership}, \code{costs}, \code{bargaining} and \code{quality}
+fields change incumbents. Use firm IDs for full ownership. Fractional
+ownership is unavailable. Named vectors can target a subset by unique row
+label or product ID. Changes in production costs are proportional except
+for additive Logit auction costs. A quality change of 0.05 multiplies
+attractiveness by 1.05, adding \code{log1p(.05)} to the Logit intercept
+or multiplying the CES weight by 1.05.
+
+\code{exit} removes active product IDs, labels or row indices. A logical
+vector marks rows to retain. The product must leave every market.
+After ownership changes, a continuing firm retains its exiting products'
+payment contributions on its first remaining row. A firm with no remaining
+product leaves the analysis and has no reported post-change default risk.
+
+\code{entry} adds one \code{\link[antitrust]{entrant}} or a list after
+incumbent changes. Use a fresh product and firm name. The scalar
+\code{meanval} and cost apply in every market. Optional \code{debt} is a
+single fixed payment for the firm (default zero), booked once on the first
+market row. Auction entrants may set \code{financing} and bargaining entrants
+may set \code{bargpower}. Their defaults are zero and one half.
+At least one active product is required. Unnamed vectors follow current
+active row order with entrants appended. Prefer stable IDs.
+
+Direct vector updates to ownership, debt and financing are described in
+\code{\link{DebtFit-lifecycle}}. Use those separately from a proposal.
+}
+\value{
+\code{coef()} returns a list. A respecification, evaluated update or one
+simulated step returns a \code{DebtFit}. A multi-step simulation returns an
+\code{\link[antitrust:CounterfactualPath-class]{CounterfactualPath}}. Each result compares its own
+endpoints. \code{simulate_steps()} returns the internal list of results.
+Validation returns true invisibly for supported fields.
+}
+\examples{
+fit <- financial::synthetic_market("logit", "bertrand", seed = 71)
+new_firm <- antitrust::entrant("X", coef(fit)$meanval[1], calcMC(fit)[1])
+first <- antitrust::counterfactual(entry = new_firm, costs = c("2" = -.05))
+path <- antitrust::simulate(fit, antitrust::add_step(first, exit = "X"))
+calcPrices(path)
+financial_results(antitrust::final_result(path))$prices
+calcPrices(antitrust::respecify(fit, conduct = "moncom"))
+}

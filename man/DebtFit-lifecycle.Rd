@@ -5,12 +5,13 @@
 \alias{simulate,DebtFit-method}
 \title{\code{simulate()}/\code{simulate_steps()}/\code{respecify()} for \code{DebtFit}}
 \usage{
-\S4method{simulate}{DebtFit}(object, ownerPost = NULL, debtPost = NULL, ..., updates = NULL, financingPost = NULL)
+\S4method{simulate}{DebtFit}(object, ownerPost = NULL, debtPost = NULL, ..., updates = NULL, financingPost = NULL,
+    mcDelta = NULL, bargpowerPost = NULL)
 }
 \arguments{
 \item{object}{A \code{DebtFit}.}
 
-\item{ownerPost}{A vector of nonblank post-merger owner IDs or \code{NULL} to
+\item{ownerPost}{An antitrust counterfactual, a vector of nonblank post-merger owner IDs or \code{NULL} to
 reuse \code{object}'s currently fitted post-merger ownership. The post-merger
 owner of each product must be the same in every market.}
 
@@ -21,6 +22,8 @@ summed by post-merger owner; default reuses the currently fitted
 \item{...}{Additional arguments forwarded to \code{\link[antitrust:calcPrices]{antitrust::calcPrices()}} (e.g.
 \code{isMax}).}
 
+\item{mcDelta}{Production cost changes, additive in Logit auctions and proportional otherwise.}
+\item{bargpowerPost}{New buyer powers for bargaining.}
 \item{financingPost}{Optional per-unit expense on winning an auction.
 Use only with \code{auction2nd}. See \code{\link{debt-games}}.}
 
@@ -30,13 +33,13 @@ Include \code{productID}, \code{marketID}, and at least one of \code{ownerPost},
 in any order. An omitted value column retains the fitted values.}
 }
 \value{
-An updated \code{DebtFit}.
+An updated \code{DebtFit} or a multi-step \code{CounterfactualPath}.
 }
 \description{
 Re-solve one ownership/payment exposure scenario under the calibrated demand
 and unchanged distribution of outside utility. \code{simulate()} returns a \code{DebtFit} with price and
-default/survival diagnostics; \code{simulate_steps()} and \code{respecify()} deliberately
-error because sequential paths and primitive respecification are unsupported.
+default and survival diagnostics for one step. For entry, exit, quality
+and sequential steps see \code{\link{debt-scenarios}}.
 The diagnostics use post-minus-pre differences, with missing comparisons for
 absorbed firm labels. See the debt task guide for the comparison baseline.
 }

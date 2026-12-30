@@ -90,7 +90,9 @@ Logit uses the Nash product of expected consumer surplus gains and
 expected seller equity gains from agreement. Disagreement removes
 the negotiated product and reallocates demand. CES follows the
 \pkg{antitrust} convention of scaling the solvent Bertrand margin
-by the seller's bargaining share.}
+by the seller's bargaining share. This is an imposed pricing rule.
+It can differ from maximizing a Nash product with expected log-index
+gains for the buyer.}
 }
 Bertrand, monopolistic competition and CES bargaining allow independent
 shocks in multiple markets with common products, common ownership and

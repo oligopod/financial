@@ -48,7 +48,8 @@ Use \code{c(1, 1)} for uniform outside shares at solved premerger prices.
 The distribution of outside utility stays fixed when prices change.
 Optionally include \code{referencePrices} in \code{parameters} for any
 debt model to anchor the Beta law at positive benchmark prices supplied
-in product row order.
+in product row order. A previously solved proposal may instead supply
+\code{logOutside}, the original log benchmark mass by market.
 \item \code{prices}: positive starting prices at least as large as the
 supplied nonnegative marginal costs \code{mcPre}. The solver computes
 premerger prices, conditional shares and margins. Start with positive
@@ -71,7 +72,10 @@ Use \code{simulate()} for ownership and payment changes.
 Name ownership and payment vectors by unique product ID, or supply
 \code{updates} keyed by product and market. Unnamed vectors use fitted order.
 See \code{\link{DebtFit-lifecycle}} for the matching rules.
-For a DebtFit, \code{financial_results(fit)$prices} contains product labels
+For entry, exit and quality see \code{\link{debt-scenarios}}.
+For expected sales and welfare see \code{\link{debt-outcomes}}.
+Proposals with different product sets include a market column, absent
+prices and zero absent units. For direct vector updates, \code{financial_results(fit)$prices} contains product labels
 without market IDs. When labels repeat across markets, identify each row with
 \code{cbind(marketID = fit@model@marketID, financial_results(fit)$prices)}.
 For banks pass the bank specification and named \code{\link{bank_fit}} inputs
@@ -80,7 +84,7 @@ to \code{antitrust::specify_model()}, then simulate a buyer and target pair.
 \value{
 The registry is a data frame of capabilities. A specification is a list
 of class financial_model_spec. Construction returns a DebtFit or BankFit.
-Results contain debt prices and uncertainty_delta (also quantities for synthetic fits and the nine additional models), or bank status, failures
+Results contain debt prices and uncertainty_delta, plus expected quantities, or bank status, failures
 and, when available, draw tables, summaries, merger pair and counts.
 Equilibrium checks return a data frame with stage, check, product, value,
 tolerance, status and message. Logit Bertrand residuals are price minus marginal cost
