@@ -51,53 +51,6 @@ The simulation holds marginal costs fixed and lets the buyer set both prices
 while servicing both debt payments. The independent rival's price changes by
 `r sprintf("%+.2f", 100 * price_table$change[3] / price_table$pre[3])`%.
 
-The opening call to `calibrate_model()` uses `financial::model_spec("debt")`
-to select `financial::debt_fit()`. With only `ownerPre` supplied, it fits
-the original ownership structure. To compare another merger, reuse `fit`
-in `simulate()` and supply a new `ownerPost` and, if needed, `debtPost`,
-naming each vector by product ID. In this example, C comes first in the
-ownership vector but remains with owner "3". Supply stable `productID`
-values when fitting because generated IDs depend on the input order within
-each owner and market. Each named vector must cover all products exactly once.
-
-Unnamed vectors still follow fitted order, sorted by `ownerPre`, `productID`,
-then `marketID`. Earlier versions ignored names. If your old code supplied
-incidental names, check that order before using `unname()`. For repeated
-product IDs, supply the paired keys shown in the casino example below.
-
-## Keep products, firms and payment units distinct
-
-The input shares describe the product allocation conditional on the relevant
-market participation/default structure. In this example they sum to one. They
-are not a separate draw of the stochastic outside share. The model uses observed prices and complete product
-margins to fit the distribution of that outside share. Here its Beta shape
-parameters are `r sprintf("%.5f", fit@parameters$shareOutParm[1])` and
-`r sprintf("%.5f", fit@parameters$shareOutParm[2])`. An ordinary unconditional inside-share vector is not a
-drop-in replacement for these observations.
-
-| Input | Meaning and unit |
-| --- | --- |
-| `prices` | Currency per physical product unit |
-| `shares` | Product quantity shares under the debt model's conditioning |
-| `margins` | `(price - marginal cost) / price`, proportional margin per product; use `NA` for unobserved margins with a fixed law in one or two markets |
-| `mktSize` | One physical market-size scale per market, consistent with profit/payment levels |
-| `debtPre`, `debtPost` | Currency payment contributions on product rows, summed by owner |
-| `ownerPre`, `ownerPost` | Product-row firm identifiers in each scenario |
-
-For a multiproduct firm, allocate its payment across its rows rather than repeat
-the whole firm payment on each row. The model sums contributions using the
-applicable pre or post owner vector. This arithmetic illustration does not fit
-another market:
-
-```{r debt-aggregation}
-payment_rows <- data.frame(owner = c("A", "A", "B"), payment = c(.2, .3, .5))
-aggregate(payment ~ owner, payment_rows, sum)
-```
-
-Firm A's payment is .5, not 1. The tutorial merger similarly combines the two .5
-contributions under owner `"1"`. Set market size and payment currency together:
-rescaling quantities without rescaling debt changes default incentives.
-
 ## Interpret default and survival changes
 
 Next, inspect how common ownership shifts each firm's probability of
@@ -129,25 +82,6 @@ debt. Afterward, it uses profits from both products to service both
 obligations. Owner 2 no longer owes a separate payment, so its postmerger
 default probability is recorded as `NA`. Independent owner 3's probability
 changes by `r sprintf("%+.2f", 100 * rival$default_change)` percentage points.
-The market-wide outside utility $z$ is random. Firms set prices before
-observing it. The merger leaves its distribution $F(z)$ unchanged.
-The Beta law describes outside shares at fitted premerger prices only.
-
-For a given demand state, let $u$ be the premerger outside share and
-let $r$ be the ratio of the new sum of exponentiated inside utilities to
-its premerger value in that market. The new outside share is
-$u / [u + r(1-u)]$. If all inside prices rise, $r$ falls below one and
-the outside share rises. Both pricing and default risk use this response.
-
-For one market, the solvency cutoff is one minus the firm's debt divided
-by its conditional operating profit. This cutoff is a current outside
-share. The model maps it back to the corresponding premerger share
-before computing the Beta tail probability. With positive profit and no debt,
-the cutoff is one and default probability is zero. Across multiple markets,
-the model integrates the joint probability of covering the payment and
-reports `NA` for the scalar cutoff. The sales-weighted outside share from
-`calcShares(outSideOnly = TRUE)` serves a different purpose in pricing.
-
 The change in survival probability has the same magnitude and opposite sign.
 
 ```{r debt-identities, include=FALSE}
@@ -162,8 +96,25 @@ stopifnot(
 )
 ```
 
-The opposite changes in default and survival probabilities follow from their
-adding to one. `checkEquilibrium()` separately checks the pricing conditions.
+Use `checkEquilibrium()` to verify that the fitted prices satisfy the
+pricing equations.
+
+### Set up another debt scenario
+
+Reuse the calibrated model with a new `ownerPost` or `debtPost`, named
+by product ID. Where one product appears in multiple markets, supply the
+product and market keys together, as in the casino example below. Enter
+each firm's payment once by allocating it across product rows. In the
+example the two merging firms each contribute 0.5, so owner 1 owes 1
+after the merger. Keep payment currency and market size on a consistent
+scale.
+
+The input shares describe quantity shares conditional on the model's
+participation and default structure. Here they sum to one. The fit
+recovers a Beta distribution for the outside share at premerger prices.
+The underlying outside utility keeps the same distribution in both
+scenarios. As inside prices rise, the outside share rises, shifting the
+probability that operating profits cover the payment.
 
 ## Atlantic City slots and table games
 
@@ -228,15 +179,14 @@ no_debt <- vapply(games, function(game) {
         prices = z$prices, ownerPre = z$ownerPre, labels = z$productID,
         control.equ = ctrl)
     merged <- antitrust::simulate(single, ownerPost = z$ownerPost)
-    q <- antitrust::calcShares(merged, pre = FALSE)
-    100 * (sum(merged@pricePost * q) / sum(merged@pricePre * q) - 1)
+    100 * as.numeric(antitrust::calcPriceDelta(merged, market = TRUE, index = "paasche"))
 }, numeric(1))
 price_index <- function(fit) {
-    m <- fit@model
-    q <- antitrust::calcShares(fit, FALSE, insideOnly = TRUE)
-    tapply(seq_along(q), m@marketID, function(i) {
-        100 * (sum(m@pricePost[i] * q[i]) / sum(m@pricePre[i] * q[i]) - 1)
-    })
+    prices <- financial::financial_results(fit)$prices
+    q <- antitrust::calcShares(fit, pre = FALSE, insideOnly = TRUE)
+    games <- fit@model@marketID
+    100 * (tapply(prices$post * q, games, sum) /
+           tapply(prices$pre * q, games, sum) - 1)
 }
 with_overall <- function(changes, size) {
     changes <- changes[, names(size), drop = FALSE]
@@ -252,11 +202,12 @@ knitr::kable(cbind(published, corrected), digits = c(1, 1, 1, 3, 3, 3),
     caption = "Published and corrected price changes (%).")
 ```
 
-Fixed payments now give a **3.376%** overall increase, about **0.28 percentage
-point above Base**. The published figure placed Fixed below Base. The two
-models use different demand and cost estimates, so this difference cannot
-isolate the insurance effect of pooling. Updating payments adds about
-**1.01 percentage points** relative to Fixed, including changes at rivals.
+The corrected overall price increases are **3.096%** for Base,
+**3.376%** for Fixed and **4.381%** for Observed. Fixed is about
+**0.28 percentage points above Base**. The published figure placed Fixed
+below Base. The comparison changes both demand and cost estimates.
+Updating payments adds **1.01 percentage points** relative to Fixed,
+including changes at rivals. Both differences use the unrounded indices.
 
 The pricing checks apply to the supplied parameters. In a replay of the
 historical calibration, the demand optimizer returned code 52 (abnormal
@@ -298,9 +249,7 @@ observed <- antitrust::simulate(fixed, updates = updated)
 
 The Paasche index here weights prices by postmerger wagers within each game
 using conditional shares (`insideOnly = TRUE`). `financial::compare()`
-uses default-adjusted shares (`insideOnly = FALSE`). To distinguish rows
-with the same property label in the two games, use
-`cbind(marketID = fixed@model@marketID, financial::financial_results(fixed)$prices)`.
+uses default-adjusted shares (`insideOnly = FALSE`).
 
 This exercise changes the outside-share distribution, the cost and demand
 calibration and the precision of the inputs. The results can differ from
@@ -335,37 +284,17 @@ knitr::kable(comparison, digits = 2,
 ```
 
 The updated payments raise slot prices more than fixed payments in both
-calculations. To see why a supplied 100% margin can have a fitted value below
-100%, inspect the merging properties. Harrah's and Caesars have the same
-owner before the merger, so they share a dollar markup within a market.
-Their slot prices differ, which prevents both fitted proportional margins
-from equaling one.
+calculations. Harrah's and Caesars share a premerger owner and the model
+fits a common dollar markup within the slots market. Their slot prices
+differ, so the fitted proportional margins cannot both equal 100%.
 
-```{r casino-targets}
-model <- fixed@model
-party_slots <- with(d, property[slotMargin %in% 1])
-i <- which(model@marketID == "slots" & model@productID %in% party_slots)
-knitr::kable(data.frame(property = model@productID[i],
-    supplied = fixed@observed$margins[i], fitted = unname(antitrust::calcMargins(fixed)[i])),
-    digits = 3)
-```
+## Check a new fit
 
-## Numerical failures and supported limits
-
-Undefined default conditioning raises `financial_zero_survival`; quadrature
-that fails its error bounds raises `financial_integration_failure`; unverified
-calibration or price roots raise `financial_equilibrium_failure`. Inspect the
-condition and input units before interpreting a failed scenario. Finite prices
-alone are not a certificate, and matching an invalid historical result is not
-economic validation. With a specified premerger outside-share distribution, the model can recover firm markups from partial margin data in one or two markets. Estimating the outside-share law or fitting more than two markets requires complete margins.
-
-| Operation | Debt family |
-| --- | --- |
-| Construct from observed inputs | `calibrate_model(financial::model_spec("debt"), ...)` calls `financial::debt_fit()`. The legacy `logit.debt()` constructor returns the inner model. |
-| Construct from known parameters and costs | `specify_model(financial::model_spec("debt"), ...)` solves premerger prices. |
-| One fitted-state scenario | `simulate()` with ownership/payment exposure changes |
-| Sequential paths | `simulate_steps()` is unsupported |
-| Switch model/uncertainty primitives | `respecify()` is unsupported; no generic uncertainty-step workflow |
+Check the equilibrium conditions and confirm that default probabilities
+are available in `financial_results()` before reporting changes. A supplied
+outside-share distribution lets the model recover markups from partial
+margin data in one or two markets. Estimating the distribution or fitting
+more than two markets requires complete margins.
 
 See `?financial::logit.debt` for arguments and `?financial::"DebtFit-lifecycle"`
 for the lifecycle contract. For the companion bank pricing and liquidity

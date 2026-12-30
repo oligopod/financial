@@ -39,9 +39,10 @@ once, even though it earns revenue from both games.
 Replacing fixed debt payments with observed postmerger payments for
 all owners adds 1.19 percentage points to the predicted slot price
 increase but only 0.04 points for table games. The example reconstructs
-these differences from Tables 4 and 5. It weights each property's
-price change by its initial price times its postmerger wagers within
-each game (a Paasche index). Differences use unrounded indices.
+this comparison from the paper's reported effects. It weights each
+property's price change by its initial price times its postmerger
+wagers within each game (a Paasche index). Differences use unrounded
+indices.
 
 The original Figure 6 mixed some slot and table wagers when grouping
 properties. See \code{\link{casinoCalibration}} for the historical
@@ -81,8 +82,6 @@ pct <- with(d, rbind(slots = paasche("slots", slotPrice, slotShare),
                      tables = paasche("tables", tablePrice, tableShare)))
 # Price increases in percent and the impact of updating payments in percentage points.
 round(cbind(pct, updatePP = pct[, "Observed"] - pct[, "Fixed"]), 2)
-# Sum payments once per property across both games.
-aggregate(cbind(debtPre, debtPost) ~ ownerPost, d, sum)
 }
 \references{
 \insertAllCited{}

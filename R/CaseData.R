@@ -13,9 +13,10 @@
 #' Replacing fixed debt payments with observed postmerger payments for
 #' all owners adds 1.19 percentage points to the predicted slot price
 #' increase but only 0.04 points for table games. The example reconstructs
-#' these differences from Tables 4 and 5. It weights each property's
-#' price change by its initial price times its postmerger wagers within
-#' each game (a Paasche index). Differences use unrounded indices.
+#' this comparison from the paper's reported effects. It weights each
+#' property's price change by its initial price times its postmerger
+#' wagers within each game (a Paasche index). Differences use unrounded
+#' indices.
 #'
 #' The original Figure 6 mixed some slot and table wagers when grouping
 #' properties. See \code{\link{casinoCalibration}} for the historical
@@ -70,23 +71,21 @@
 #'                      tables = paasche("tables", tablePrice, tableShare)))
 #' # Price increases in percent and the impact of updating payments in percentage points.
 #' round(cbind(pct, updatePP = pct[, "Observed"] - pct[, "Fixed"]), 2)
-#' # Sum payments once per property across both games.
-#' aggregate(cbind(debtPre, debtPost) ~ ownerPost, d, sum)
 "casinos"
 
 #' Historical calibration for the Atlantic City casino merger
 #'
 #' How much do debt payments change the predicted price of gambling
-#' after the merger? Using the historical calibration with wagers
-#' grouped by game, the overall price increase is 3.38 percent if
-#' premerger payments stay fixed and 4.38 percent if payments change
-#' to their observed postmerger levels. These estimates use the
-#' full-precision inputs. The rounded data in `casinos` support a
-#' separate exercise.
+#' after the merger? With full-precision inputs, the overall price increase
+#' is 3.096 percent under standard Logit without debt (Base), 3.376 percent
+#' if debt payments stay fixed (Fixed) and 4.381 percent if they change to
+#' their observed postmerger levels (Observed). Updating payments adds 1.01
+#' percentage points, computed from the unrounded indices. Base uses
+#' its own demand and cost estimates.
 #'
 #' The example prices each game's postmerger wagers at the original
 #' and new prices. It weights the two percentage changes by premerger
-#' wager volume. Both scenarios hold the distribution of outside
+#' wager volume. The two debt scenarios hold the distribution of outside
 #' utility fixed and allow the outside share to change.
 #'
 #' In the published Figure 6, sorting the products without reordering
@@ -98,26 +97,17 @@
 #' In the debt model, Harrah's and Caesars have a common owner and zero
 #' fitted slot costs.
 #' Their fitted slot prices coincide before the merger and again after
-#' it, despite different observed prices. This explains the identical
-#' slot price changes under Fixed and Observed in Table 5. The no-debt
+#' it, despite different observed prices. The two casinos have matching
+#' slot price changes within each debt scenario in Table 5. The no-debt
 #' model gives different changes. The separate rounded-input exercise
 #' in the vignette holds initial prices at their observed values.
 #'
 #' Use \code{antitrust::specify_model()} with these coefficients and costs
 #' to solve for debt-model prices. No postmerger prices are stored.
 #' The historical debt demand optimizer returned code 52 in a replay.
-#' The separate standard Logit model implies three negative slot costs.
+#' The Base model implies three negative slot costs. Its warning is expected.
 #' These inputs preserve the historical comparison for replication.
 #' For a new calibration using the rounded tables see \code{\link{casinos}}.
-#'
-#' For joins, \code{casinos} has one row per property. Its \code{effects}
-#' attribute and \code{casinoCalibration$products} each have one row per
-#' property and game. Match \code{Ballys} to \code{"Bally's"} and leave
-#' \code{Harrahs} as spelled. Owner labels also differ. The rounded data
-#' use \code{Landrys} and call the merged owner \code{Caesars}. The
-#' corresponding historical labels are \code{"Landry's"} and
-#' \code{Eldorado}. The ownership groups agree before and after the merger.
-#' Keep one debt payment per property when moving between the two layouts.
 #'
 #' @format A list containing an 18-row data frame \code{products}, named
 #' market sizes \code{mktSize} (millions of dollars wagered), debt-model
@@ -160,17 +150,27 @@
 #'     stopifnot(all(antitrust::checkEquilibrium(fit)$status == "pass"))
 #' }
 #'
+#' no_debt <- vapply(games, function(game) {
+#'     z <- x[x$marketID == game, ]
+#'     no_debt_fit <- antitrust::specify_model(antitrust::model_spec("logit", "bertrand"),
+#'         parameters = list(alpha = cal$baseAlpha[[game]], meanval = z$baseMeanval),
+#'         prices = z$prices, ownerPre = z$ownerPre, labels = z$productID,
+#'         control.equ = ctrl)
+#'     merged <- antitrust::simulate(no_debt_fit, ownerPost = z$ownerPost)
+#'     100 * as.numeric(antitrust::calcPriceDelta(merged, market = TRUE, index = "paasche"))
+#' }, numeric(1))
 #' price_index <- function(fit) {
-#'     m <- fit@model
-#'     q <- antitrust::calcShares(fit, FALSE, insideOnly = TRUE)
-#'     tapply(seq_along(q), m@marketID, function(i) {
-#'         100 * (sum(m@pricePost[i] * q[i]) / sum(m@pricePre[i] * q[i]) - 1)
-#'     })
+#'     prices <- financial::financial_results(fit)$prices
+#'     q <- antitrust::calcShares(fit, pre = FALSE, insideOnly = TRUE)
+#'     markets <- fit@model@marketID
+#'     100 * (tapply(prices$post * q, markets, sum) /
+#'            tapply(prices$pre * q, markets, sum) - 1)
 #' }
-#' with_overall <- function(changes, size) {
-#'     changes <- changes[, names(size), drop = FALSE]
-#'     cbind(changes, overall = as.vector(changes %*% size / sum(size)))
-#' }
-#' effects <- rbind(fixed = price_index(pooled), observed = price_index(updated_payments))
-#' round(with_overall(effects, cal$mktSize), 3)
+#' changes <- rbind(Base = no_debt, Fixed = price_index(pooled)[games],
+#'                  Observed = price_index(updated_payments)[games])
+#' overall <- drop(changes %*% cal$mktSize / sum(cal$mktSize))
+#' # Price increases in percent.
+#' round(cbind(changes, overall), 3)
+#' # Added price increase from updating payments, in percentage points.
+#' round(c(updatePP = unname(overall["Observed"] - overall["Fixed"])), 2)
 "casinoCalibration"

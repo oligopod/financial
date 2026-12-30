@@ -40,19 +40,24 @@ It requires no estimation, CmdStan installation or posterior draws.
 
 ## Supply a small bank-market panel
 
-Each bank appears in two local markets (`m1` and `m2`). Rates are entered
-as **decimals**: `.05` means 5% and a rate difference of `.001` is 10 basis
-points, not 0.001%. Market sizes and balance-sheet quantities use consistent
-currency units (dollars by default; use `balance_scale` and `rate_scale`
-when supplying other units).
+Each bank serves two local markets and begins with a 5% loan rate and a
+2% deposit rate. Enter rates as decimals. A change of .001 is 10 basis
+points. In the competition-only scenario A and B set rates jointly and
+keep separate cash buffers. The pooled scenario combines their buffers,
+assets and funding pressure under the same participation shocks.
 
-| Input block | Fields in `data` or `parameters` | Role in the model |
-| :--- | :--- | :--- |
-| Market shares & sizes | `bank_id`, `market_id`, `s_cond_L`, `s_cond_D`, `market_size_L`, `market_size_D` | Conditional inside shares and potential market volumes for loans (`L`) and deposits (`D`). |
-| Observed rates & funding | `r_L`, `r_D`, `r_f`, `W_L`, `W_D` | Baseline loan and deposit rates, risk-free reference rate, and optional marginal-cost covariates. |
-| Outside participation | `H_out_L`, `H_out_D`, `out_iv_L`, `out_iv_D`, `alpha_out_*`, `theta_out_*`, `log_phi_bar_*` | Covariates and Beta-law mean/precision parameters governing random market participation shocks. |
-| Rate sensitivity | `market_state_region_id`, `alpha_bar_*`, `sigma_alpha_state_*`, `alpha_state_raw_*` | Log-magnitude rate slopes (`alpha_L = -exp(...)`, `alpha_D = exp(...)`) by state/region. |
-| Treasury & liquidity | `group_id`, `assets`, `liquid_assets`, `liquidity_pressure`, `Z_psi`, `gamma_kappa` | Bank-level balance sheets, liquid buffers, mean funding pressure, and shortfall-cost curvature. |
+| Bank | Assets | Liquid assets | Funding pressure |
+|:--|--:|--:|--:|
+| A | 150 | 5 | 5 |
+| B | 120 | 4 | 4 |
+| C | 180 | 6 | 6 |
+
+Amounts use a common currency scale. The runnable inputs below use
+constant rate sensitivity across both markets and omit marginal-cost
+covariates. See `?financial::bank_fit` for the full input schema.
+
+<details>
+<summary>Show the R inputs for the two-market example</summary>
 
 ```{r bank-inputs}
 bank_id <- rep(c("A", "B", "C"), each = 2)
@@ -79,18 +84,15 @@ parameters <- c(
   alpha_out_L = -1.7, alpha_out_D = -1.7,
   log_phi_bar_L = log(15), log_phi_bar_D = log(15), gamma_kappa = 0
 )
+```
+
+</details>
+
+```{r bank-merger}
 bank <- antitrust::specify_model(financial::model_spec("bank"),
                                  parameters = parameters, data = data)
 merger <- antitrust::simulate(bank, ownerPost = c(A = "AB", B = "AB", C = "C"))
 ```
-
-In both post-merger scenarios, A and B set loan and deposit rates jointly
-and recapture business that switches between them. In the **competition-only**
-scenario, each bank keeps its own treasury buffer and pays its own
-rate-dependent shortfall cost. In the **full pooled-liquidity** scenario,
-the merged bank combines their funding pressure, assets, liquid buffers,
-and state-contingent volumes, with asset-weighted shortfall curvature.
-Both scenarios face the same participation shocks as rates adjust.
 
 ## Read the rate and liquidity decomposition
 
