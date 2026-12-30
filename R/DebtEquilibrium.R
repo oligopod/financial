@@ -1,7 +1,8 @@
 #' Prices, shares, costs and margins under limited liability
 #'
 #' `calcShares`, `calcSlopes`, `calcPrices`, `calcMC`, `calcMargins` methods
-#' for the `LogitDebt` class. Limited liability enters the demand
+#' for the `LogitDebt` class. See [debt-games] for other models.
+#' Limited liability enters the demand
 #' layer via the `s0Focal` default-threshold (profit = debt boundary),
 #' reshaping conditional logit shares through partial-Beta integrals.
 #' Zero-survival regimes

@@ -1,29 +1,49 @@
 # Financial models use the shared construction generics with a local registry.
 supportedModels <- function() {
+    debt <- expand.grid(demand = c("logit", "ces"),
+        conduct = c("bertrand", "cournot", "moncom", "auction2nd", "bargaining"),
+        stringsAsFactors = FALSE)
     data.frame(
-        family = c("debt", "bank"),
-        demand = c("logit", "loan-deposit"),
-        conduct = c("bertrand", "nash-in-rates"),
-        variant = c("limited-liability", "liquidity"),
-        class = c("DebtFit", "BankFit"),
-        calibrator = c("debt_fit", NA_character_),
-        calibrate = c(TRUE, FALSE), specify = TRUE,
+        family = c(rep("debt", nrow(debt)), "bank"),
+        demand = c(debt$demand, "loan-deposit"),
+        conduct = c(debt$conduct, "nash-in-rates"),
+        variant = c(rep("limited-liability", nrow(debt)), "liquidity"),
+        class = c(rep("DebtFit", nrow(debt)), "BankFit"),
+        calibrator = c("debt_fit", rep("calibrate_model", nrow(debt) - 1L), NA_character_),
+        calibrate = c(rep(TRUE, nrow(debt)), FALSE), specify = TRUE,
         simulate = TRUE, observed_synthetic = FALSE, path = FALSE,
         ownership = TRUE, costs = FALSE, entry = FALSE, exit = FALSE,
         quality = FALSE, tariff = FALSE, quota = FALSE, welfare = FALSE,
-        validation = c("price FOCs", "projected rate FOCs"), full_check = "none"
+        validation = c(unname(c(bertrand = "price FOCs", moncom = "atomistic FOCs",
+            cournot = "quantity FOCs", auction2nd = "payment identity",
+            bargaining = "bargaining equations")[debt$conduct]), "projected rate FOCs"),
+        full_check = "none"
     )
 }
 
-model_spec <- function(family) {
+model_spec <- function(family, demand = "logit", conduct = "bertrand") {
     models <- supportedModels()
-    if (!is.character(family) || length(family) != 1L || !family %in% models$family)
+    scalar <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
+    if (!scalar(family) || !family %in% models$family)
         stop("Choose one financial family, 'debt' or 'bank'.", call. = FALSE)
-    row <- models[models$family == family, c("family", "demand", "conduct", "variant")]
+    if (family == "bank") {
+        if (missing(demand)) demand <- "loan-deposit"
+        if (missing(conduct)) conduct <- "nash-in-rates"
+    }
+    if (!scalar(demand) || !scalar(conduct)) stop("Supply one demand and conduct.")
+    row <- models[models$family == family & models$demand == demand &
+                  models$conduct == conduct, c("family", "demand", "conduct", "variant")]
+    if (!nrow(row)) stop("Unsupported financial model. See financial::supportedModels().")
     structure(as.list(row), class = "financial_model_spec")
 }
 
+.is_debt_market <- function(spec) {
+    identical(spec$family, "debt") && identical(spec, model_spec("debt", spec$demand, spec$conduct)) &&
+        !identical(spec, model_spec("debt"))
+}
+
 calibrate_model.financial_model_spec <- function(spec, ...) {
+    if (.is_debt_market(spec)) return(.calibrate_market(spec, ...))
     if (!identical(spec, model_spec("debt")))
         stop("Use specify_model() with supplied bank parameters.", call. = FALSE)
     args <- list(...)
@@ -42,6 +62,7 @@ calibrate_model.financial_model_spec <- function(spec, ...) {
 
 specify_model.financial_model_spec <- function(spec, ...) {
     if (identical(spec, model_spec("debt"))) return(.debt_baseline(.specify_debt(...)))
+    if (.is_debt_market(spec)) return(.specify_market(spec, ...))
     if (identical(spec, model_spec("bank"))) return(bank_fit(...))
     stop("Choose a financial model with model_spec().", call. = FALSE)
 }
@@ -51,9 +72,15 @@ financial_results <- function(object) {
         model <- object@model
         delta <- object@diagnostics$uncertainty_delta
         if (is.null(delta)) delta <- .debt_uncertainty_delta(model)
-        return(list(prices = data.frame(product = model@productID,
+        out <- list(prices = data.frame(product = model@productID,
                                        pre = model@pricePre, post = model@pricePost),
-                    uncertainty_delta = delta))
+                    uncertainty_delta = delta)
+        if (is(model, "DebtMarket")) {
+            out$quantities <- data.frame(product = model@productID, market = model@marketID,
+                pre = .market_state(model, TRUE, model@pricePre)$units,
+                post = .market_state(model, FALSE, model@pricePost)$units)
+        }
+        return(out)
     }
     if (is(object, "BankFit")) {
         d <- object@diagnostics
@@ -98,7 +125,15 @@ setMethod("checkEquilibrium", "LogitDebt",
 
 setMethod("checkEquilibrium", "DebtFit",
     function(object, level = c("basic", "full"), tolerance = 1e-6) {
-        checkEquilibrium(object@model, match.arg(level), tolerance)
+        model <- object@model
+        if (!is(model, "DebtMarket")) return(checkEquilibrium(model, match.arg(level), tolerance))
+        stage <- function(pre) {
+            p <- if (pre) model@pricePre else model@pricePost
+            result <- .market_state(model, pre, p)
+            .check_rows(if (pre) "pre" else "post", result$check, model@productID,
+                        result$residual / p, tolerance)
+        }
+        .finish_checks(rbind(stage(TRUE), stage(FALSE)), match.arg(level), tolerance)
     })
 
 setMethod("checkEquilibrium", "BankFit",

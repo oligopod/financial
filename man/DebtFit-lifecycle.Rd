@@ -5,7 +5,7 @@
 \alias{simulate,DebtFit-method}
 \title{\code{simulate()}/\code{simulate_steps()}/\code{respecify()} for \code{DebtFit}}
 \usage{
-\S4method{simulate}{DebtFit}(object, ownerPost = NULL, debtPost = NULL, ..., updates = NULL)
+\S4method{simulate}{DebtFit}(object, ownerPost = NULL, debtPost = NULL, ..., updates = NULL, financingPost = NULL)
 }
 \arguments{
 \item{object}{A \code{DebtFit}.}
@@ -21,9 +21,12 @@ summed by post-merger owner; default reuses the currently fitted
 \item{...}{Additional arguments forwarded to \code{\link[antitrust:calcPrices]{antitrust::calcPrices()}} (e.g.
 \code{isMax}).}
 
-\item{updates}{Optional data frame supplied by name instead of either
-vector. Include \code{productID}, \code{marketID}, and one or both of \code{ownerPost}
-and \code{debtPost}. Include each fitted product-market pair exactly once,
+\item{financingPost}{Optional per-unit expense on winning an auction.
+Use only with \code{auction2nd}. See \code{\link{debt-games}}.}
+
+\item{updates}{Optional data frame supplied by name instead of vectors.
+Include \code{productID}, \code{marketID}, and at least one of \code{ownerPost},
+\code{debtPost} or \code{financingPost}. Include each fitted product-market pair exactly once,
 in any order. An omitted value column retains the fitted values.}
 }
 \value{

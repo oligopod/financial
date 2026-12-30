@@ -138,8 +138,8 @@ setClass(
 #' the pre-merger state. Supply `pre = FALSE` to examine what changes
 #' when the proposed owners take on the specified payment obligations.
 #'
-#' [debt_fit()] constructs the fit. Its `model` slot holds the underlying
-#' `LogitDebt` model and its `diagnostics` slot holds the fit diagnostics.
+#' [debt_fit()] constructs a Logit Bertrand fit with a `LogitDebt` model.
+#' Other [debt-games] use a `DebtMarket` model. Both store fit diagnostics.
 #' To solve another ownership or debt scenario, use [antitrust::simulate()].
 #'
 #' @name DebtFit-class

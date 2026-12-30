@@ -384,9 +384,11 @@ debt_fit <- function(...) {
 #'   `debtPost`.
 #' @param ... Additional arguments forwarded to [antitrust::calcPrices()] (e.g.
 #'   `isMax`).
-#' @param updates Optional data frame supplied by name instead of either
-#'   vector. Include `productID`, `marketID`, and one or both of `ownerPost`
-#'   and `debtPost`. Include each fitted product-market pair exactly once,
+#' @param financingPost Optional per-unit expense on winning an auction.
+#'   Use only with `auction2nd`. See [debt-games].
+#' @param updates Optional data frame supplied by name instead of vectors.
+#'   Include `productID`, `marketID`, and at least one of `ownerPost`,
+#'   `debtPost` or `financingPost`. Include each fitted product-market pair exactly once,
 #'   in any order. An omitted value column retains the fitted values.
 #' @return An updated `DebtFit`.
 #' @examples
@@ -404,8 +406,13 @@ NULL
 # Compare the probability of insolvency under the same distribution of outside utility.
 # A firm absent from one ownership structure has no risk for that stage.
 .debt_uncertainty_delta <- function(model) {
-    pre <- .debt_shares(model, TRUE, risk = TRUE)
-    post <- .debt_shares(model, FALSE, risk = TRUE)
+    if (is(model, "DebtMarket")) {
+        pre <- .market_state(model, TRUE, model@pricePre)$risk
+        post <- .market_state(model, FALSE, model@pricePost)$risk
+    } else {
+        pre <- .debt_shares(model, TRUE, risk = TRUE)
+        post <- .debt_shares(model, FALSE, risk = TRUE)
+    }
     firms <- union(colnames(pre), colnames(post))
     aligned <- function(x, field) {
         stats::setNames(x[field, match(firms, colnames(x))], firms)
@@ -454,26 +461,27 @@ NULL
 #' @rdname DebtFit-lifecycle
 #' @export
 setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = NULL, ...,
-                                         updates = NULL) {
+                                         updates = NULL, financingPost = NULL) {
     model <- object@model
     if (!is.null(updates)) {
-        if (!is.null(ownerPost) || !is.null(debtPost))
+        if (!is.null(ownerPost) || !is.null(debtPost) || !is.null(financingPost))
             stop("Supply updates or post-merger vectors, not both.")
         keys <- c("productID", "marketID")
-        values <- c("ownerPost", "debtPost")
+        values <- c("ownerPost", "debtPost", "financingPost")
         fields <- names(updates)
         if (!is.data.frame(updates) || anyDuplicated(fields) ||
             !all(keys %in% fields) || !any(values %in% fields) ||
             !all(fields %in% c(keys, values)))
-            stop("updates must be a data frame with productID, marketID and ownerPost and/or debtPost.")
+            stop("updates must be a data frame with productID, marketID and ownerPost, debtPost or financingPost.")
         index <- .debt_update_order(model, updates[["productID"]], updates[["marketID"]])
         ownerPost <- updates[["ownerPost"]]
         debtPost <- updates[["debtPost"]]
+        financingPost <- updates[["financingPost"]]
     }
     align <- function(x) {
         if (is.null(x)) return(NULL)
         if (!is.atomic(x) || !is.null(dim(x)))
-            stop("Supply ownerPost and debtPost as vectors.")
+            stop("Supply ownerPost, debtPost and financingPost as vectors.")
         if (!is.null(updates)) return(x[index])
         if (is.null(names(x))) return(x)
         x[.debt_update_order(model, names(x))]
@@ -487,7 +495,7 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     if (!is.null(debtPost) && (!is.numeric(debtPost) || length(debtPost) != n ||
                               any(!is.finite(debtPost))))
         stop("Supply one finite debtPost per product.")
-    if (.debt_specified(model) && any(debtPost < 0))
+    if ((is(model, "DebtMarket") || .debt_specified(model)) && any(debtPost < 0))
         stop("Supply nonnegative debtPost for a specified model.")
     if (!is.null(ownerPost)) {
         .debt_row_id(ownerPost, n, "ownerPost")
@@ -503,6 +511,9 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     }
     if (!is.null(debtPost)) model@debtPost <- as.numeric(debtPost)
 
+    if (is(model, "DebtMarket"))
+        return(.simulate_market(object, model, align(financingPost), ...))
+    if (!is.null(financingPost)) stop("financingPost requires auction2nd.")
     model@mcPost <- calcMC(model, pre = FALSE)
     model@pricePost <- calcPrices(model, pre = FALSE, ...)
 

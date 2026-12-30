@@ -13,7 +13,7 @@ the pre-merger state. Supply \code{pre = FALSE} to examine what changes
 when the proposed owners take on the specified payment obligations.
 }
 \details{
-\code{\link[=debt_fit]{debt_fit()}} constructs the fit. Its \code{model} slot holds the underlying
-\code{LogitDebt} model and its \code{diagnostics} slot holds the fit diagnostics.
+\code{\link[=debt_fit]{debt_fit()}} constructs a Logit Bertrand fit with a \code{LogitDebt} model.
+Other \code{\link{debt-games}} use a \code{DebtMarket} model. Both store fit diagnostics.
 To solve another ownership or debt scenario, use \code{\link[antitrust:simulate]{antitrust::simulate()}}.
 }

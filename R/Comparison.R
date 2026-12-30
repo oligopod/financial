@@ -7,6 +7,9 @@ setMethod("comparison_data", "DebtFit", function(object, request) {
     model <- object@model
     state <- function(pre) {
         p <- if (pre) model@pricePre else model@pricePost
+        if (is(model, "DebtMarket"))
+            return(antitrust::comparison_state(model@productID, p, market = model@marketID,
+                quantity = .market_state(model, pre, p)$units, margin = calcMargins(model, pre)))
         antitrust::comparison_state(model@productID, p, market = model@marketID,
             weight = calcShares(model, pre = pre, revenue = FALSE))
     }

@@ -5,8 +5,8 @@ If two banks merge, how much of the change in loan and deposit rates comes
 from sharing cash reserves?
 
 `financial` extends [antitrust](https://oligopod.github.io/antitrust/) with
-two models. In the debt model, owners set prices before they know how much
-customers will buy. They keep the profits left after debt payments and have
+two model families. In the debt models, owners face uncertain demand.
+They keep the profits left after debt payments and have
 limited liability if the firm defaults. The bank model separates the effect
 of joint pricing from the savings banks can realize by pooling liquidity.
 
@@ -21,6 +21,39 @@ install.packages("financial", repos = c(
   CRAN = "https://cloud.r-project.org"
 ))
 ```
+
+## Choose demand and conduct
+
+Use `financial::model_spec("debt", demand, conduct)`. The default remains
+Logit Bertrand. Both `"logit"` and `"ces"` support these choices.
+
+| Conduct | What debt changes | Markets |
+| --- | --- | --- |
+| `bertrand` | Firms set prices to maximize expected equity. | One or more |
+| `cournot` | Firms commit output before demand is known. Prices clear afterward. | One |
+| `moncom` | Risk changes while the atomistic markup stays fixed. | One or more |
+| `auction2nd` | Fixed debt changes default risk. Financing paid only on wins enters bids. | One |
+| `bargaining` | Logit uses equity gains over disagreement. CES scales the solvent markup by the seller share. | One for Logit, one or more for CES |
+
+For example, compare a CES auction with a higher fixed payment to one
+with an extra financing cost per unit won.
+
+```r
+library(financial)
+fit <- antitrust::specify_model(financial::model_spec("debt", "ces", "auction2nd"),
+  parameters = list(gamma = 4, meanval = c(1, 1.2), shareOutParm = c(2, 3)),
+  prices = c(5, 5), mcPre = c(3, 3.2), ownerPre = c("A", "B"),
+  productID = c("x", "y"), mktSize = 10, debtPre = c(.1, .2))
+fixed <- antitrust::simulate(fit, debtPost = c(x = .2, y = .2))
+funded <- antitrust::simulate(fit, financingPost = c(x = .1, y = 0))
+financial_results(fixed)$uncertainty_delta
+financial_results(funded)$prices
+```
+
+Use `help("debt-games", package = "financial")` for the assumptions and
+calibration inputs. CES uses expenditure shares and potential spending.
+Logit uses unit shares and potential buyers. Supply the outside-share
+distribution for the nine additional models.
 
 ## Simulate a merger with debt
 
