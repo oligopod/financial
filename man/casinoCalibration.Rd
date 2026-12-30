@@ -31,11 +31,20 @@ See \code{data-raw/casinoCalibration.R} in the package repository.
 casinoCalibration
 }
 \description{
-Full-precision inputs and reconstructed parameter estimates for the
-Figure 6 comparison. The accompanying vignette solves the pricing games
-with the corrected market grouping and a fixed outside-utility distribution.
+How much do debt payments change the predicted price of gambling
+after the merger? Using the historical calibration with wagers
+grouped by game, the overall price increase is 3.38 percent if
+premerger payments stay fixed and 4.38 percent if payments change
+to their observed postmerger levels. These estimates use the
+full-precision inputs. The rounded data in \code{casinos} support a
+separate exercise.
 }
 \details{
+The example prices each game's postmerger wagers at the original
+and new prices. It weights the two percentage changes by premerger
+wager volume. Both scenarios hold the distribution of outside
+utility fixed and allow the outside share to change.
+
 In the published Figure 6, sorting the products without reordering
 the market labels mixed wagers across games. The published fixed
 and observed increases were 3.0 and 3.5 percent for slots and 1.4
@@ -67,35 +76,37 @@ corresponding historical labels are \code{"Landry's"} and
 Keep one debt payment per property when moving between the two layouts.
 }
 \examples{
-rounded <- casinos
-x <- casinoCalibration$products
-property <- ifelse(x$productID == "Bally's", "Ballys", x$productID)
-slots <- x$marketID == "slots"
+cal <- financial::casinoCalibration
+x <- cal$products
+games <- names(cal$mktSize)
+ctrl <- list(tol = 1e-10, NM = FALSE)
+historical <- antitrust::specify_model(financial::model_spec("debt"),
+    parameters = list(alpha = cal$alpha, meanval = x$meanval,
+                      shareOutParm = cal$shareOutParm),
+    prices = x$prices, mcPre = x$mcPre, mktSize = cal$mktSize,
+    productID = x$productID, marketID = x$marketID,
+    ownerPre = x$ownerPre, debtPre = x$debtPre, control.equ = ctrl)
+pooled <- antitrust::simulate(historical,
+    updates = x[c("productID", "marketID", "ownerPost")])
+updated_payments <- antitrust::simulate(pooled,
+    updates = x[c("productID", "marketID", "debtPost")])
+for (fit in list(historical, pooled, updated_payments)) {
+    stopifnot(all(antitrust::checkEquilibrium(fit)$status == "pass"))
+}
 
-# Match the nine property rows and check debt payments once per property.
-i <- match(property, rounded$property)
-debt <- c("debtPre", "debtPost")
-stopifnot(!anyNA(i), !anyDuplicated(rounded$property),
-          identical(sort(property[slots]), sort(rounded$property)),
-          all(x[!slots, debt] == 0),
-          all(abs(x[slots, debt] - rounded[i[slots], debt]) < .05))
-data.frame(property = property[slots], productID = x$productID[slots],
-           roundedOwnerPost = rounded$ownerPost[i[slots]],
-           historicalOwnerPost = x$ownerPost[slots])
-
-# Verify common ownership by comparing groups for both games.
-same_owner <- function(owner) outer(owner, owner, "==")
-stopifnot(identical(same_owner(x$ownerPre), same_owner(rounded$ownerPre[i])),
-          identical(same_owner(x$ownerPost), same_owner(rounded$ownerPost[i])))
-
-# Join the 18 game-level effects on both property and game.
-keys <- c("property", "market")
-prices <- data.frame(property, market = x$marketID, observedPrice = x$prices)
-effects <- attr(rounded, "effects")
-stopifnot(!anyDuplicated(prices[keys]), !anyDuplicated(effects[keys]))
-comparison <- merge(prices, effects, by = keys)
-stopifnot(nrow(comparison) == nrow(prices), nrow(comparison) == nrow(effects))
-head(comparison[c(keys, "observedPrice", "priceObserved")])
+price_index <- function(fit) {
+    m <- fit@model
+    q <- antitrust::calcShares(fit, FALSE, insideOnly = TRUE)
+    tapply(seq_along(q), m@marketID, function(i) {
+        100 * (sum(m@pricePost[i] * q[i]) / sum(m@pricePre[i] * q[i]) - 1)
+    })
+}
+with_overall <- function(changes, size) {
+    changes <- changes[, names(size), drop = FALSE]
+    cbind(changes, overall = as.vector(changes \%*\% size / sum(size)))
+}
+effects <- rbind(fixed = price_index(pooled), observed = price_index(updated_payments))
+round(with_overall(effects, cal$mktSize), 3)
 }
 \references{
 \insertAllCited{}

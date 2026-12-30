@@ -1,19 +1,19 @@
 # financial
 
-How does a firm's debt affect its pricing after a merger? When two banks
-merge, how much of the change in loan and deposit rates comes from pooling
-liquidity?
+Can a merger raise prices and still reduce the buyer’s risk of default?
+If two banks merge, how much of the change in loan and deposit rates comes
+from sharing cash reserves?
 
-`financial` extends [antitrust](https://github.com/oligopod/antitrust) with two
-models for merger counterfactuals. The first links prices to default risk
-under limited liability. The second separates the effects of common ownership
-from those of sharing liquidity across banks.
-
-[Release notes](NEWS.md) · [Report a bug](https://github.com/oligopod/financial/issues/new?template=bug_report.yml)
+`financial` extends [antitrust](https://oligopod.github.io/antitrust/) with
+two models. In the debt model, owners set prices before they know how much
+customers will buy. They keep the profits left after debt payments and have
+limited liability if the firm defaults. The bank model separates the effect
+of joint pricing from the savings banks can realize by pooling liquidity.
 
 ## Installation
 
-In a fresh R session, install from [R-universe](https://oligopod.r-universe.dev/packages).
+Run this in a fresh R session with R 4.0 or later. Both guides work with
+supplied inputs and require no Bayesian estimation.
 
 ```r
 install.packages("financial", repos = c(
@@ -22,37 +22,14 @@ install.packages("financial", repos = c(
 ))
 ```
 
-For GitHub development builds, use the [shared installer](https://github.com/oligopod/ioverse).
-It builds guides with Pandoc by default. Set `build_vignettes = FALSE` to skip them.
+## Simulate a merger with debt
 
-```r
-source("https://raw.githubusercontent.com/oligopod/ioverse/main/tools/install_ioverse.R")
-install_ioverse("financial")
-```
+Three firms each sell one product at 10 per unit with a 50% margin and
+owe 0.5 in debt payments. Firm 1 buys product B and assumes both payments.
+Marginal costs stay fixed.
 
 ```r
 library(financial)
-financial::supportedModels()
-```
-
-These deterministic examples require no CmdStan installation or Bayesian fit.
-`bank_fit()` accepts named point estimates or a matrix/data.frame of draws;
-`posterior` is needed only to ingest its draw objects or CmdStanR objects directly.
-
-### Task guides
-
-- [Debt, default risk, and one merger](vignettes/debt-default-merger.Rmd): product/firm payment units, prices and default/survival comparisons.
-- [Bank merger rates and liquidity pooling](vignettes/bank-liquidity-merger.Rmd): supplied point estimates, loan/deposit rates and the competition/pooling decomposition.
-
-These are independent starting points. The source guides are readable without Pandoc. Source
-bundles built with vignettes also provide `browseVignettes("financial")`.
-
-### A valid single-market debt merger
-
-Here three independent single-product firms each owe 0.5, and owner `"1"` acquires
-product B while taking on both obligations.
-
-```r
 fit <- antitrust::calibrate_model(financial::model_spec("debt"),
   prices = c(10, 10, 10), shares = c(.3, .3, .4),
   margins = c(.5, .5, .5),
@@ -61,86 +38,39 @@ fit <- antitrust::calibrate_model(financial::model_spec("debt"),
 )
 debt <- antitrust::simulate(fit, ownerPost = c(C = "3", A = "1", B = "1"))
 antitrust::checkEquilibrium(debt)
-financial_results(debt)$prices
-financial_results(debt)$uncertainty_delta
+out <- financial_results(debt)
+p <- out$prices
+data.frame(product = p$product, priceChangePct = round(100 * (p$post / p$pre - 1), 2))
+u <- out$uncertainty_delta
+data.frame(firm = u$firm, defaultChangePP = round(100 * u$delta_default_prob, 2))
 ```
 
-The calibration uses pre-merger ownership as the baseline. Each call to
-`simulate()` can compare another ownership or payment scenario with that baseline.
-Give products stable IDs and name each vector by product ID, in any order.
-For IDs shared by several markets, use an `updates` data frame with one row
-per `productID` and `marketID` pair as shown in the debt guide. Unnamed
-vectors still use fitted row order.
+The buyer now earns a margin when customers switch from A to B. It raises
+both prices by **5.43%**. It can also use profits from both products to
+service the combined debt. In this example its default probability falls
+by **1.17 percentage points**, from about 77.8% to 76.6%. Firm 2’s
+change is missing because it no longer owes a separate payment.
 
-### A bank merger from point estimates
+[Reproduce the price and default calculations](vignettes/debt-default-merger.Rmd)
 
-The bank family has separate loan/deposit pricing and liquidity equations.
-Supply structural point estimates and observed bank-market inputs; no estimation
-is performed by the following example. Explicit total assets determine the
-asset-weighted pooling rule.
+## Explore other scenarios
 
-```r
-bank_id <- rep(c("A", "B", "C"), each = 2)
-data <- list(
-  bank_id = bank_id, market_id = rep(c("m1", "m2"), 3),
-  s_cond_L = c(.4, .3, .35, .4, .25, .3),
-  s_cond_D = c(.3, .35, .4, .3, .3, .35),
-  market_size_L = rep(100, 6), market_size_D = rep(120, 6),
-  r_L = rep(.05, 6), r_D = rep(.02, 6), r_f = rep(.03, 6),
-  W_L = matrix(0, 6, 0), W_D = matrix(0, 6, 0),
-  H_out_L = matrix(1, 6, 1), H_out_D = matrix(1, 6, 1),
-  out_iv_L = rep(0, 6), out_iv_D = rep(0, 6),
-  market_state_region_id = rep(1L, 6), group_id = bank_id,
-  Z_psi = matrix(0, 3, 1),
-  liquidity_pressure = c(A = 5, B = 4, C = 6),
-  liquid_assets = c(A = 5, B = 4, C = 6), assets = c(A = 150, B = 120, C = 180)
-)
-parameters <- c(
-  alpha_bar_L = log(3), alpha_bar_D = log(3),
-  sigma_alpha_state_L = 0, sigma_alpha_state_D = 0,
-  `alpha_state_raw_L[1]` = 0, `alpha_state_raw_D[1]` = 0,
-  `theta_out_L[1]` = 0, `theta_out_D[1]` = 0,
-  alpha_out_L = -1.7, alpha_out_D = -1.7,
-  log_phi_bar_L = log(15), log_phi_bar_D = log(15), gamma_kappa = 0
-)
-bank <- antitrust::specify_model(financial::model_spec("bank"),
-                                 parameters = parameters, data = data)
-merger <- simulate(bank, ownerPost = c(A = "AB", B = "AB", C = "C"))
-antitrust::checkEquilibrium(merger)
-tables <- financial::financial_results(merger)$draws
-tables$rates
-tables$comparison
-```
+- **Atlantic City casinos.** How much does it matter whether debt payments
+  change after the merger? Replacing fixed payments with observed payments
+  adds 1.19 percentage points to the predicted slot price increase in the
+  [reconstruction from rounded tables](https://oligopod.github.io/financial/reference/casinos.html).
+  The [historical calibration](https://oligopod.github.io/financial/reference/casinoCalibration.html)
+  uses different inputs.
+- **Bank liquidity.** Compare independent banks, a merged bank with separate
+  treasuries and a merged bank with shared reserves. The last two scenarios
+  isolate the effect of pooling on loan rates, deposit rates and funding costs.
 
-The `Instrument` column of `tables$rates` identifies Loans and Deposits independently
-of the product labels. `compare(merger, outcomes = "price")` reports each market separately.
-The counterfactual reports competition-only and pooled-liquidity rates, plus
-their difference. See `?bank_fit` and `?simulate` for the input and output
-contracts. The independent bank economic tests verify ownership-adjusted FOCs;
-finite prices alone are not an equilibrium certificate.
+[Run the bank merger](vignettes/bank-liquidity-merger.Rmd)
 
-## Model notes and contributor checks
+## Check the results
 
-The debt model fits the distribution of outside shares at premerger prices.
-It holds the distribution of outside utility fixed as prices change. If all
-inside prices rise, more consumers choose the outside option in each demand
-state. Both pricing and default probabilities reflect this response.
+Inspect the equilibrium checks before interpreting a price change. Name
+ownership updates by product ID. For products sold in several markets,
+identify both the product and the market. Count each debt payment once.
 
-When demand parameters and marginal costs are known,
-`antitrust::specify_model(financial::model_spec("debt"), ...)` solves the
-premerger game directly. The [debt guide](vignettes/debt-default-merger.Rmd)
-uses `financial::casinoCalibration` to reproduce the corrected Figure 6
-price changes, then fits a new model using the rounded `financial::casinos`
-data. See `?financial::model_spec` for input conventions.
-
-With a specified premerger outside-share distribution, `debt_fit()` can fit one or two markets with
-partially observed margins. The two-market fit solves each owner's pricing
-equations jointly. More than two markets or an
-estimated outside-share law require complete margins.
-Undefined default conditioning raises `financial_zero_survival`, and
-quadrature that fails its error bounds raises `financial_integration_failure`.
-Historical multi-market diagnostic cases are documented in
-[the debt parity addendum](design/debt-parity-diagnostic-addendum-2026-11-01.md).
-
-For isolated source builds, bank economic gates, and release certification,
-see [ci/README.md](ci/README.md).
+[Proofs and numerical checks](https://oligopod.github.io/ioverse/lean/Evidence.html#financial) · [Release notes](NEWS.md) · [Report a bug](https://github.com/oligopod/financial/issues/new?template=bug_report.yml)
