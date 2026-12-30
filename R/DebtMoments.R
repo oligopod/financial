@@ -412,7 +412,7 @@
 # padded so the linear convolution never wraps. Each market's moments then
 # integrate its exact focal moments against W_m, so every market is treated
 # alike. Cells are represented by their midpoints, giving O(grid^2) error;
-# two grid sizes provide a Richardson estimate and extrapolation.
+# successive grid sizes provide Richardson extrapolation and its error estimate.
 .debt_convolution_moments <- function(profit, debt, shape, log_ratio, risk, rel, abs) {
     n <- length(profit)
     low <- pmin(profit, 0)
@@ -460,7 +460,9 @@
             if (!(m > 0)) return(mass)
             mu <- moment[2] / m
             center <- (j + .5) * delta
-            mass[j + 1L] <- 0
+            # Remove only this end's own mass. When a market spans one or two
+            # cells, its other end may already have placed mass in this cell.
+            mass[j + 1L] <- mass[j + 1L] - m
             if (mu < center && j >= 1L) {
                 theta <- (mu - center + delta) / delta
                 mass[j] <- mass[j] + m * (1 - theta)
@@ -470,7 +472,7 @@
                 mass[j + 1L] <- mass[j + 1L] + m * (1 - theta)
                 mass[j + 2L] <- mass[j + 2L] + m * theta
             } else {
-                mass[j + 1L] <- m
+                mass[j + 1L] <- mass[j + 1L] + m
             }
             mass
         }
@@ -535,16 +537,24 @@
     N <- 2048L
     coarse <- solve_grid(N)
     if (min(coarse[, 3]) < 1e-6) coarse <- solve_grid(N, tilt = TRUE)
+    # Two error estimates. The Richardson difference bounds the error of the
+    # finer grid. Once three grids exist, the change in the extrapolated value
+    # bounds the error of the extrapolation itself, which is what is returned.
+    # The second matters when a market spans only a few cells, for example a
+    # nominally absent firm's small share, and the grid error decays slowly.
+    previous <- NULL
     repeat {
         fine <- solve_grid(2L * N)
         value <- fine + (fine - coarse) / 3
         error <- base::abs(fine - coarse) / 3
+        if (!is.null(previous)) error <- pmin(error, base::abs(value - previous))
         target <- if (risk) error[, 3] <= pmax(abs, rel * base::abs(value[, 3])) else
             error[, 1:2] <= rel * base::abs(value[, 1:2])
         if (all(target)) break
+        previous <- value
         N <- 2L * N
         coarse <- fine
-        if (N > 2L^15)
+        if (N > 2L^17)
             .debt_stop("integration_failure", paste0("convolution grid failed its error bound; error = ",
                 max(error)))
     }

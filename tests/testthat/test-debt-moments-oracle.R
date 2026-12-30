@@ -196,3 +196,17 @@ test_that("uniform simplex shortcut respects the first face of the cube", {
         expect_lt(relative(c(z$g, z$h), c(grid$g, grid$h)), 1e-7)
     }
 })
+
+test_that("markets narrower than a grid cell keep their mass and converge", {
+    # A merging firm's profits from a Monte Carlo draw with partial overlap:
+    # in two markets the firm is nominally absent (inside share 1e-3), so
+    # those markets span one or two cells of the coarse grids. Placing the
+    # second support end used to erase mass the first had put in the same
+    # cell, and the grid error then decayed too slowly for the stopping rule.
+    profit <- c(50.753942617, 0.044284455, 83.675371188, 0.029408208, 23.428080476)
+    debt <- 82.852297
+    exact <- oracle_uniform_moments(profit, debt, rel.tol = 1e-9)
+    z <- moments(profit, debt, c(1, 1))
+    expect_lt(relative(c(z$g, z$h), c(exact$g, exact$h)), 1e-6)
+    expect_lt(relative(z$h / z$g, exact$h / exact$g), 1e-6)
+})

@@ -1,3 +1,12 @@
+# financial 0.2.0.9015
+
+- Three or more markets: a market narrower than two grid cells, such as a
+  nominally absent firm's small share, no longer loses probability mass when
+  both ends of its support are placed. The lost mass gave coarse-grid moments
+  errors of several percent, so the grid failed its error bound and the solve
+  stopped. The grid now also stops when successive extrapolated values agree,
+  and refines up to 2^17 cells.
+
 # financial 0.2.0.9014
 
 - Debt models with three or more markets use

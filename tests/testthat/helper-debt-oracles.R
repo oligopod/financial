@@ -113,7 +113,7 @@ oracle_uniform_sum_cdf <- function(s, A) {
     }, numeric(1))
 }
 
-oracle_uniform_moments <- function(profit, debt) {
+oracle_uniform_moments <- function(profit, debt, rel.tol = 1e-12) {
     n <- length(profit)
     stopifnot(all(profit > 0))
     R0 <- sum(profit) - debt
@@ -126,8 +126,8 @@ oracle_uniform_moments <- function(profit, debt) {
             w * oracle_uniform_sum_cdf(R0 - profit[m] * u, others)
         }
         sum(vapply(seq_len(length(breaks) - 1L), function(i)
-            stats::integrate(f, breaks[i], breaks[i + 1L], rel.tol = 1e-12,
-                abs.tol = 1e-16)$value, numeric(1)))
+            stats::integrate(f, breaks[i], breaks[i + 1L], rel.tol = rel.tol,
+                abs.tol = 1e-16, stop.on.error = rel.tol < 1e-10)$value, numeric(1)))
     }
     list(g = vapply(seq_len(n), one, numeric(1), weight = "g"),
          h = vapply(seq_len(n), one, numeric(1), weight = "h"),
