@@ -1,7 +1,8 @@
 #' Prices, shares, costs and margins under limited liability
 #'
 #' `calcShares`, `calcSlopes`, `calcPrices`, `calcMC`, `calcMargins` methods
-#' for the `LogitDebt` class. Limited liability enters the demand
+#' for the `LogitDebt` class. See [debt-games] for other models.
+#' Limited liability enters the demand
 #' layer via the `s0Focal` default-threshold (profit = debt boundary),
 #' reshaping conditional logit shares through partial-Beta integrals.
 #' Zero-survival regimes
@@ -499,7 +500,7 @@ setMethod(
 )
 
 .debt_shares <- function(object, pre, revenue = FALSE, insideOnly = FALSE,
-                         outSideOnly = FALSE, risk = FALSE) {
+                         outSideOnly = FALSE, risk = FALSE, expected_units = FALSE) {
     if (pre) {
         debt <- object@debtPre
         prices <- object@pricePre
@@ -545,11 +546,19 @@ setMethod(
         return(sharesCand)
     }
     log_ratio <- numeric(nMarkets)
-    if (!pre) {
-        reference <- matrix(mval + slopes * object@pricePre, nrow = nMarkets)
+    benchmark <- object@slopes$referencePrices
+    if (!pre || !is.null(benchmark)) {
+        if (is.null(benchmark)) benchmark <- object@pricePre
+        reference <- matrix(mval + slopes * benchmark, nrow = nMarkets)
         ref_peak <- apply(reference, 1, max)
         log_ratio <- unname((peak - ref_peak) +
             log(inside_sum / rowSums(exp(reference - ref_peak))))
+    }
+    if (expected_units) {
+        # Expected demand integrates all states, including insolvency.
+        participation <- .debt_survival_moments(rep(1, nMarkets), 0, shareOutParm,
+            log_ratio = log_ratio)$g
+        return(c(M * participation * sCond))
     }
     profitsCond <- M * matrix(margin, nrow = nMarkets) * sCond
     profitsCond <- t(rowsum(t(profitsCond), group = owner, reorder = TRUE))

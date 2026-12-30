@@ -78,7 +78,7 @@ corresponding named numeric vector (or, for \code{calcShares(outSideOnly = TRUE)
 }
 \description{
 \code{calcShares}, \code{calcSlopes}, \code{calcPrices}, \code{calcMC}, \code{calcMargins} methods
-for the \code{LogitDebt} class. Limited liability enters the demand
+for the \code{LogitDebt} class. See \code{\link{debt-games}} for other models. Limited liability enters the demand
 layer via the \code{s0Focal} default-threshold (profit = debt boundary),
 reshaping conditional logit shares through partial-Beta integrals.
 Zero-survival regimes

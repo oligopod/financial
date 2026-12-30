@@ -23,8 +23,8 @@ from the preceding state. Auto selects initial for one input and final for sever
 \item{from,to}{Optional step numbers or unique labels. Zero denotes the initial state.}
 }
 \details{
-DebtFit reports prices by market weighted by default-adjusted quantity shares
-(\code{insideOnly = FALSE}). BankFit compares \code{Pre_Rate} with the pooled
+Ordinary Logit Bertrand debt fits use default-adjusted quantity shares.
+Synthetic fits and the other debt games use expected quantities to weight prices. BankFit compares \code{Pre_Rate} with the pooled
 \code{Full_Rate}. To isolate common ownership with separate treasuries,
 inspect \code{Comp_Rate} in \code{financial_results(fit)$draws$rates}.
 Loan and deposit rates are percentages, rate changes are percentage points

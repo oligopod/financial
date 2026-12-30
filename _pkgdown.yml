@@ -53,6 +53,8 @@ reference:
   - compare
 - title: Debt and default risk
   contents:
+  - synthetic_market
+  - debt-games
   - debt_fit
   - DebtFit-class
   - DebtFit-lifecycle

@@ -1,3 +1,20 @@
+# financial 0.2.0.9017
+
+- Generate matched synthetic markets for all ten debt models. Choose fixed
+  demand primitives or common observed shares and a reference margin.
+  Batch simulations reject failed draws for all requested models together.
+- Synthetic fits report expected quantities across all demand states.
+  Use `parameters$referencePrices` to hold the outside option fixed at a
+  common benchmark across separate specifications.
+
+# financial 0.2.0.9016
+
+- Extend debt specification, calibration, simulation and equilibrium checks
+  to Logit and CES under Bertrand, Cournot, monopolistic competition,
+  second-score auctions and bargaining. Existing Logit Bertrand calls are unchanged.
+- Separate fixed firm obligations from per-win auction financing expenses.
+  See `help("debt-games")` for timing, input units and market coverage.
+
 # financial 0.2.0.9015
 
 - Three or more markets: a market narrower than two grid cells, such as a
