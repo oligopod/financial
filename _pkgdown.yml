@@ -49,6 +49,7 @@ reference:
 - title: Model construction and comparison
   contents:
   - financial-models
+  - model_transition
   - FinancialFit-class
   - compare
 - title: Debt and default risk

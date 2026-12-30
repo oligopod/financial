@@ -24,7 +24,8 @@ when an installation omits rendered vignettes.
 Debt inputs are product-row payment contributions summed by owner. Bank inputs
 use supplied point estimates or draws; no Stan toolchain is needed for numeric
 vector/matrix/data.frame inputs. Both families support single-step \code{simulate()};
-\code{simulate_steps()} and \code{respecify()} are unsupported.
+debt fits also support sequential scenarios and conversion through
+\code{respecify()}. See \code{\link{model_transition}}.
 }
 \seealso{
 \code{\link[=debt_fit]{debt_fit()}}, \code{\link[=bank_fit]{bank_fit()}}, \code{\link[=logit.debt]{logit.debt()}}

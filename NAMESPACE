@@ -51,7 +51,7 @@ exportMethods(summary)
 exportMethods(plotBeta)
 
 importFrom(antitrust, calibrate_model, specify_model, checkEquilibrium)
-export(supportedModels, model_spec, financial_results)
+export(supportedModels, model_spec, model_transition, financial_results)
 export(calibrate_model, specify_model, checkEquilibrium)
 S3method(calibrate_model,financial_model_spec)
 S3method(specify_model,financial_model_spec)
