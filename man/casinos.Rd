@@ -7,17 +7,18 @@
 \format{
 A nine-row data frame. \code{property} identifies the casino.
 \code{ownerPre} and \code{ownerPost} identify the pre- and postmerger owners.
-\code{debtPre} and \code{debtPost} are payments in millions of dollars.
+\code{debtPre} and \code{debtPost} are property-level interest
+payments in millions of dollars before and after the merger.
 Fields beginning with \code{slot} or \code{table} give the wager share
-(\code{Share}), casino win per dollar wagered (\code{Price}) and proportional
-margin (\code{Margin}). The \code{effects} attribute gives fractional price
+(\code{Share}), casino win per dollar wagered (\code{Price}) and margin as a
+fraction of price (\code{Margin}). The \code{effects} attribute gives fractional price
 and output changes by property and market under no debt (Base),
 unchanged payments (Fixed) and updated payments (Observed). The
 \code{marketSize} attribute gives total slot and table game wagers from
 Table 4 in millions of US dollars, named by market.
 }
 \source{
-\insertCite{debt2025;textual}{financial}, Section 4, Tables 4 and 5 and Appendix E.5,
+\insertCite{debt2025;textual}{financial}, Section 4, Tables 4 and 5 and Appendix E.4--E.5,
 supplied the data and benchmarks. The published article is \insertCite{debt2026;textual}{financial}.
 }
 \usage{
@@ -31,43 +32,36 @@ firm could use earnings from both activities at all three properties to
 meet its debt payments.
 }
 \details{
-The nine casinos handled about 25 billion dollars in slot wagers and 5
-billion dollars in table game wagers. Each row represents one casino.
-Count its debt payments only once when combining the two markets.
+The nine casinos handled about 25 billion dollars in slot wagers and
+5 billion in table wagers. Each property contributes its debt payment
+once, even though it earns revenue from both games.
 
-Rounded shares may not sum to one. Following Appendix E.5, the three
-merging properties have assumed slot margins of one, reflecting
-approximately zero slot marginal costs. Six other slot margins and the
-table game margin for Bally's are unavailable. The second Atlantic City exercise in
-\code{vignette("debt-default-merger", package = "financial")} fits these
-inputs directly with independent uniform premerger outside shares and compares the
-resulting merger forecasts with Table 5. The first uses
-\code{\link{casinoCalibration}} to reproduce the corrected Figure 6.
+Replacing fixed debt payments with observed postmerger payments for
+all owners adds 1.19 percentage points to the predicted slot price
+increase but only 0.04 points for table games. The example reconstructs
+these differences from Tables 4 and 5. It weights each property's
+price change by its initial price times its postmerger wagers within
+each game (a Paasche index). Differences use unrounded indices.
 
-Reweighting the property-level price changes in Table 5 using prices from
-Table 4 and postmerger wagers gives a Paasche index. With no debt, fixed
-payments and observed payments, the reconstructed increases are 3.66, 3.96
-and 5.16 percent for slots and 0.36, 1.08 and 1.12 percent for table games.
-Updating debt payments therefore adds 1.19 percentage points for slots
-and 0.04 points for table games. These reconstructions use rounded
-inputs. Fitted premerger prices can differ from the observed prices in
-Table 4, especially when a cost estimate hits zero.
+The original Figure 6 mixed some slot and table wagers when grouping
+properties. See \code{\link{casinoCalibration}} for the historical
+calibration and the correction. The example here uses rounded table
+entries and observed prices, so the indices can differ from a new
+solution using fitted prices.
 
-The no-debt results agree with Figure 6 to one decimal place. For fixed
-and observed debt, Figure 6 reports 3.0 and 3.5 percent for slots and
-1.4 and 1.8 percent for table games. A historical reporting error helps
-explain the gap. The summary sorted products for display and then
-attached market labels in the original order. This mixed slot and table
-game wagers in each index. The example groups by game before weighting.
-Table 5 gives Harrah's and Caesars identical percentage changes in
-slot prices under each debt scenario. In the historical calibration,
-both properties have zero fitted marginal cost and a common owner.
-They therefore have equal fitted slot prices before the merger and
-again after it, even though their observed prices differ. The vignette
-uses a different calibration that fixes the initial prices.
+Following Appendix E.5, the three merging properties have assumed
+slot margins of one, reflecting approximately zero slot marginal costs.
+Six other slot margins and Bally's table margin are unavailable.
+The second Atlantic City exercise in
+\code{vignette("debt-default-merger", package = "financial")} fits
+these inputs with independent uniform premerger outside shares.
 
-The FTC issued its final divestiture order on August 25, 2020. It covered
-three markets outside Atlantic City, the market studied here.
+The FTC's August 25, 2020 order required divestitures in South Lake
+Tahoe and Bossier City-Shreveport. A separate sale in Kansas City
+made the conditional provision in paragraph II.F unnecessary.
+The order required no Atlantic City divestiture. The example treats
+Bally's as independent throughout, reflecting its separate sale to
+\href{https://www.sec.gov/Archives/edgar/data/1747079/000174707921000071/baly-20201231.htm}{Twin River in November 2020}.
 \href{https://www.ftc.gov/legal-library/browse/cases-proceedings/191-0158-eldorado-resorts-caesars-entertainment-matter}{FTC case},
 \href{https://www.ftc.gov/system/files/documents/cases/1910158c4721eldoradofinalorder.pdf}{FTC order}.
 }
@@ -83,8 +77,10 @@ paasche <- function(game, p, s) {
     100 * weighted.mean(z[[paste0("price", k)]], p * q)
   }, numeric(1))
 }
-with(d, rbind(slots = paasche("slots", slotPrice, slotShare),
-              tables = paasche("tables", tablePrice, tableShare)))
+pct <- with(d, rbind(slots = paasche("slots", slotPrice, slotShare),
+                     tables = paasche("tables", tablePrice, tableShare)))
+# Price increases in percent and the impact of updating payments in percentage points.
+round(cbind(pct, updatePP = pct[, "Observed"] - pct[, "Fixed"]), 2)
 # Sum payments once per property across both games.
 aggregate(cbind(debtPre, debtPost) ~ ownerPost, d, sum)
 }

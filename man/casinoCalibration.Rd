@@ -36,6 +36,20 @@ Figure 6 comparison. The accompanying vignette solves the pricing games
 with the corrected market grouping and a fixed outside-utility distribution.
 }
 \details{
+In the published Figure 6, sorting the products without reordering
+the market labels mixed wagers across games. The published fixed
+and observed increases were 3.0 and 3.5 percent for slots and 1.4
+and 1.8 percent for table games. The vignette groups by game and
+keeps the distribution of outside utility fixed as prices change.
+
+In the debt model, Harrah's and Caesars have a common owner and zero
+fitted slot costs.
+Their fitted slot prices coincide before the merger and again after
+it, despite different observed prices. This explains the identical
+slot price changes under Fixed and Observed in Table 5. The no-debt
+model gives different changes. The separate rounded-input exercise
+in the vignette holds initial prices at their observed values.
+
 Use \code{antitrust::specify_model()} with these coefficients and costs
 to solve for debt-model prices. No postmerger prices are stored.
 The historical debt demand optimizer returned code 52 in a replay.
