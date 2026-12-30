@@ -12,18 +12,31 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
-When banks A and B merge, how much of the change in loan and deposit
-rates comes from common ownership, and how much comes from pooling
-liquidity? The exercise uses the liquidity model in @bankLiquidity. Start with three independent banks operating in two local
-markets. Compare rates when A and B price jointly while keeping separate
-treasuries, then let the merged bank pool its liquid buffers and funding
-risk. The difference between those two post-merger scenarios isolates the
-incremental effect of liquidity pooling on borrowers, depositors, and
-treasury shortfall costs.
+If two banks merge, can sharing their liquid assets offset the increase in
+loan rates from setting rates jointly? In this example, pooling trims just
+**1.61 basis points** from the average increase for borrowers at the two
+banks, weighted by premerger loan volumes.
 
-We construct a `BankFit` from illustrative point estimates. These values produce a large increase in loan rates and bring deposit rates to their floor, making it especially important to distinguish the effect of common ownership from the additional effect of pooling. This example
-requires `financial`, `antitrust`, and their dependencies, with no
-estimation, CmdStan installation, or posterior draws.
+Three independent banks serve two markets. Compare A and B under three
+ownership and funding arrangements.
+
+| Scenario | Bank A loan rate | Bank B loan rate |
+|:---|---:|---:|
+| Before the merger | 5.00% | 5.00% |
+| Joint pricing, separate treasuries | 22.54% | 20.66% |
+| Joint pricing, pooled liquidity | 22.66% | 20.52% |
+
+Compare the last two rows to isolate pooling. A's rate rises and B's
+falls, so the two changes largely cancel. In both merger scenarios,
+deposit rates at A and B fall from 2% to the model's lower bound
+of 0%, up to rounding.
+
+The large increases reflect the illustrative inputs chosen for the model
+in @bankLiquidity. A forecast for a particular merger would require
+estimates for the banks involved.
+
+The example uses `financial` and `antitrust` with supplied parameters.
+It requires no estimation, CmdStan installation or posterior draws.
 
 ## Supply a small bank-market panel
 
@@ -107,7 +120,6 @@ knitr::kable(
 ```{r read-results, include=FALSE}
 loan_a <- subset(tables$rates, Product == "Bank A Loans")
 loan_b <- subset(tables$rates, Product == "Bank B Loans")
-deposit_a <- subset(tables$rates, Product == "Bank A Deposits")
 separate <- subset(tables$comparison, Scenario == "Competition-only")
 pooled <- subset(tables$comparison, Scenario == "Liquidity+Competition")
 increment <- subset(tables$comparison, Scenario == "Liquidity+Competition minus Competition-only")
@@ -124,18 +136,12 @@ cost savings after repricing, expressed in basis points of the merging
 banks' combined assets. In the difference row it measures the additional
 savings from pooling at the new rates.
 
-- **Loans.** Both banks start at `r fmt(loan_a$Pre_Rate)`%. With a common
-  owner and separate treasuries, A charges `r fmt(loan_a$Comp_Rate)`% and B
-  charges `r fmt(loan_b$Comp_Rate)`%. Pooling raises A's rate by
-  `r fmt(100 * loan_a$RiskPooling_Offset_pp)` basis points and lowers B's
-  by `r fmt(-100 * loan_b$RiskPooling_Offset_pp)` basis points. Weighted by
-  premerger loan volumes, the increase over baseline falls from
-  `r fmt(separate$Loan_Rate_Effect_bps)` to `r fmt(pooled$Loan_Rate_Effect_bps)`
-  basis points. Pooling offsets `r fmt(-increment$Loan_Rate_Effect_bps)`
-  basis points of the increase due to common ownership.
-- **Deposits.** Both banks start at `r fmt(deposit_a$Pre_Rate)`%. In both
-  merger scenarios their deposit rates reach the zero floor to reporting
-  precision. Pooling has no discernible incremental effect on deposit rates.
+**Rates.** Joint pricing alone raises the weighted loan rate by
+`r fmt(separate$Loan_Rate_Effect_bps)` basis points. With pooling, the
+increase is `r fmt(pooled$Loan_Rate_Effect_bps)` basis points. The small
+average offset masks larger changes at each bank. Pooling raises A's loan
+rate by `r fmt(100 * loan_a$RiskPooling_Offset_pp)` basis points and lowers
+B's by `r fmt(-100 * loan_b$RiskPooling_Offset_pp)` basis points.
 
 **Treasury savings.** At observed rates, pooling saves
 `r fmt(fixed_savings, 4)` dollars per year, or
