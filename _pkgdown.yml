@@ -55,6 +55,8 @@ reference:
   contents:
   - synthetic_market
   - debt-games
+  - debt-scenarios
+  - debt-outcomes
   - debt_fit
   - DebtFit-class
   - DebtFit-lifecycle

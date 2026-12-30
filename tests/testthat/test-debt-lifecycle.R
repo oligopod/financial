@@ -110,11 +110,11 @@ test_that("debt fit readers retain both ownership states and default conditionin
                      c("1", "3"))
 })
 
-test_that("simulate_steps() and respecify() fail loudly on DebtFit (default-reject)", {
+test_that("DebtFit respecification keeps the calibrated baseline", {
     set.seed(1)
     df <- do.call(debt_fit, .mk_debt_args())
     expect_error(simulate_steps(df), regexp = "not implemented|FinancialFit|DebtFit")
-    expect_error(respecify(df), regexp = "not implemented|FinancialFit|DebtFit")
+    expect_equal(unname(calcPrices(respecify(df))), unname(calcPrices(df)), tolerance=1e-6)
 })
 
 test_that("zero payment eliminates default without changing the fitted share law", {

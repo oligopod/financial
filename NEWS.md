@@ -1,3 +1,15 @@
+# financial 0.2.0.9018
+
+- Use antitrust proposals for entry, exit, ownership, cost, quality and
+  bargaining changes in all ten debt models. Resume multi-step paths.
+- Read structural parameters with `coef()`, update a recorded calibration
+  or respecify the baseline. Changes within demand preserve outside utility.
+- Add unconditional quantities, revenues, operating surplus, price changes,
+  elasticities, diversion, HHI and welfare measures. Price comparisons now
+  use unconditional units for ordinary Logit Bertrand fits as well.
+- Report an infinite CES auction expenditure change when a move to monopoly
+  makes the mean diverge. See `help("debt-outcomes", package="financial")`.
+
 # financial 0.2.0.9017
 
 - Generate matched synthetic markets for all ten debt models. Choose fixed

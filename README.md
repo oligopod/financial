@@ -112,6 +112,29 @@ change is missing because it no longer owes a separate payment.
 
 [Reproduce the price and default calculations](vignettes/debt-default-merger.Rmd)
 
+## Entry followed by a merger
+
+Use the same outside utility distribution as products enter and leave.
+Here the new firm copies product 1's quality and cost, borrows 0.1 and
+enters before the merger. The merger reduces the cost of product 2 by 5%.
+
+```r
+fit <- financial::synthetic_market("logit", "bertrand", seed = 71)
+rival <- antitrust::entrant("X", coef(fit)$meanval[1], calcMC(fit)[1], debt = .1)
+entry <- antitrust::counterfactual(entry = rival)
+deal <- antitrust::add_step(entry, ownership = c("2" = "1"), costs = c("2" = -.05))
+path <- antitrust::simulate(fit, deal)
+calcPrices(path)
+CV(path)
+later <- antitrust::simulate(path, antitrust::counterfactual(exit = "X"))
+calcPrices(later)
+```
+
+A surviving firm keeps the debt on its retired products. An entrant's
+payment is counted once across markets. Use `help("debt-scenarios", package =
+"financial")` for the complete matching rules and `help("debt-outcomes",
+package = "financial")` for the welfare assumptions.
+
 ## Explore other scenarios
 
 - **Atlantic City casinos.** How much does it matter whether debt payments

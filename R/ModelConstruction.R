@@ -3,6 +3,7 @@ supportedModels <- function() {
     debt <- expand.grid(demand = c("logit", "ces"),
         conduct = c("bertrand", "cournot", "moncom", "auction2nd", "bargaining"),
         stringsAsFactors = FALSE)
+    is_debt <- c(rep(TRUE,nrow(debt)), FALSE)
     data.frame(
         family = c(rep("debt", nrow(debt)), "bank"),
         demand = c(debt$demand, "loan-deposit"),
@@ -10,10 +11,10 @@ supportedModels <- function() {
         variant = c(rep("limited-liability", nrow(debt)), "liquidity"),
         class = c(rep("DebtFit", nrow(debt)), "BankFit"),
         calibrator = c("debt_fit", rep("calibrate_model", nrow(debt) - 1L), NA_character_),
-        calibrate = c(rep(TRUE, nrow(debt)), FALSE), specify = TRUE,
-        simulate = TRUE, observed_synthetic = c(rep(TRUE, nrow(debt)), FALSE), path = FALSE,
-        ownership = TRUE, costs = FALSE, entry = FALSE, exit = FALSE,
-        quality = FALSE, tariff = FALSE, quota = FALSE, welfare = FALSE,
+        calibrate = is_debt, specify = TRUE, simulate = TRUE,
+        observed_synthetic = is_debt, path = is_debt, ownership = TRUE,
+        costs = is_debt, entry = is_debt, exit = is_debt, quality = is_debt,
+        tariff = FALSE, quota = FALSE, welfare = is_debt,
         validation = c(unname(c(bertrand = "price FOCs", moncom = "atomistic FOCs",
             cournot = "quantity FOCs", auction2nd = "payment identity",
             bargaining = "bargaining equations")[debt$conduct]), "projected rate FOCs"),
@@ -42,15 +43,27 @@ model_spec <- function(family, demand = "logit", conduct = "bertrand") {
         !identical(spec, model_spec("debt"))
 }
 
+.calibration_inputs <- function(fun, args) {
+    call <- as.call(c(list(quote(calibrate)),args))
+    as.list(match.call(fun,call))[-1L]
+}
+
 calibrate_model.financial_model_spec <- function(spec, ...) {
-    if (.is_debt_market(spec)) return(.calibrate_market(spec, ...))
+    args <- list(...)
+    if (.is_debt_market(spec)) {
+        fit <- .calibrate_market(spec,...)
+        fit@diagnostics$calibration_args <- .calibration_inputs(.calibrate_market,
+            c(list(spec=spec),args))
+        return(fit)
+    }
     if (!identical(spec, model_spec("debt")))
         stop("Use specify_model() with supplied bank parameters.", call. = FALSE)
-    args <- list(...)
+    args <- .calibration_inputs(logit.debt,args)
     if ("ownerPost" %in% names(args)) return(debt_fit(...))
-    # A no-change baseline is intentional until simulate() supplies a merger.
-    args$ownerPost <- args[["ownerPre"]]
-    .debt_baseline(do.call(debt_fit, args))
+    # Recomputing the no-change baseline should follow any updated owners.
+    fit <- .debt_baseline(do.call(debt_fit,c(args,list(ownerPost=args[["ownerPre"]]))))
+    fit@diagnostics$calibration_args <- c(list(spec=spec),args)
+    fit
 }
 
 .debt_baseline <- function(expr) {
@@ -76,15 +89,14 @@ specify_model.financial_model_spec <- function(spec, ...) {
 financial_results <- function(object) {
     if (is(object, "DebtFit")) {
         model <- object@model
+        if (!is.null(object@diagnostics$before)) return(.debt_results(object))
         delta <- object@diagnostics$uncertainty_delta
         if (is.null(delta)) delta <- .debt_uncertainty_delta(model)
         out <- list(prices = data.frame(product = model@productID,
                                        pre = model@pricePre, post = model@pricePost),
                     uncertainty_delta = delta)
-        if (is(model, "DebtMarket") || !is.null(object@diagnostics$synthetic)) {
-            out$quantities <- data.frame(product = model@productID, market = model@marketID,
-                pre = .debt_units(model, TRUE), post = .debt_units(model, FALSE))
-        }
+        out$quantities <- data.frame(product = model@productID, market = model@marketID,
+            pre = .debt_units(model, TRUE), post = .debt_units(model, FALSE))
         return(out)
     }
     if (is(object, "BankFit")) {
@@ -133,6 +145,7 @@ setMethod("checkEquilibrium", "DebtFit",
         model <- object@model
         if (!is(model, "DebtMarket")) return(checkEquilibrium(model, match.arg(level), tolerance))
         stage <- function(pre) {
+            model <- .debt_endpoint(object,pre)
             p <- if (pre) model@pricePre else model@pricePost
             result <- .market_state(model, pre, p)
             .check_rows(if (pre) "pre" else "post", result$check, model@productID,

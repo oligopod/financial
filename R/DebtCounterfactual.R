@@ -321,13 +321,17 @@ logit.debt <- function(prices, shares, margins,
 #'   pre-merger inputs.
 #' @export
 debt_fit <- function(...) {
-    .wrap_debt(logit.debt(...))
+    fit <- .wrap_debt(logit.debt(...))
+    fit@diagnostics$calibration_args <- c(list(spec=model_spec("debt")),
+        .calibration_inputs(logit.debt, list(...)))
+    fit
 }
 
 .wrap_debt <- function(model) {
     pars <- list(alpha = model@slopes$alpha, meanval = model@slopes$meanval,
                  shareOutParm = model@shareOutParm)
     pars$referencePrices <- model@slopes$referencePrices
+    pars$logOutside <- model@slopes$logOutside
     new("DebtFit",
         spec = list(family = "debt", demand = "logit", conduct = "bertrand"),
         model = model,
@@ -354,8 +358,8 @@ debt_fit <- function(...) {
 #'
 #' Re-solve one ownership/payment exposure scenario under the calibrated demand
 #' and unchanged distribution of outside utility. `simulate()` returns a `DebtFit` with price and
-#' default/survival diagnostics; `simulate_steps()` and `respecify()` deliberately
-#' error because sequential paths and primitive respecification are unsupported.
+#' default and survival diagnostics for one step. For entry, exit, quality
+#' and sequential steps see [debt-scenarios].
 #' The diagnostics use post-minus-pre differences, with missing comparisons for
 #' absorbed firm labels. See the debt task guide for the comparison baseline.
 #'
@@ -375,7 +379,7 @@ debt_fit <- function(...) {
 #' is already included on another row of the same post-merger firm.
 #'
 #' @param object A `DebtFit`.
-#' @param ownerPost A vector of nonblank post-merger owner IDs or `NULL` to
+#' @param ownerPost An antitrust counterfactual, a vector of nonblank post-merger owner IDs or `NULL` to
 #'   reuse `object`'s currently fitted post-merger ownership. The post-merger
 #'   owner of each product must be the same in every market.
 #' @param debtPost Optional post-merger product-row payment contributions,
@@ -383,13 +387,15 @@ debt_fit <- function(...) {
 #'   `debtPost`.
 #' @param ... Additional arguments forwarded to [antitrust::calcPrices()] (e.g.
 #'   `isMax`).
+#' @param mcDelta Production cost changes, additive in Logit auctions and proportional otherwise.
+#' @param bargpowerPost New buyer powers for bargaining.
 #' @param financingPost Optional per-unit expense on winning an auction.
 #'   Use only with `auction2nd`. See [debt-games].
 #' @param updates Optional data frame supplied by name instead of vectors.
 #'   Include `productID`, `marketID`, and at least one of `ownerPost`,
 #'   `debtPost` or `financingPost`. Include each fitted product-market pair exactly once,
 #'   in any order. An omitted value column retains the fitted values.
-#' @return An updated `DebtFit`.
+#' @return An updated `DebtFit` or a multi-step `CounterfactualPath`.
 #' @examples
 #' fit <- debt_fit(prices = rep(10, 3), shares = c(.4, .3, .3),
 #'   margins = rep(.5, 3), productID = c("C", "A", "B"),
@@ -412,6 +418,10 @@ NULL
         pre <- .debt_shares(model, TRUE, risk = TRUE)
         post <- .debt_shares(model, FALSE, risk = TRUE)
     }
+    .debt_risk_pair(pre, post)
+}
+
+.debt_risk_pair <- function(pre, post) {
     firms <- union(colnames(pre), colnames(post))
     aligned <- function(x, field) {
         stats::setNames(x[field, match(firms, colnames(x))], firms)
@@ -460,7 +470,14 @@ NULL
 #' @rdname DebtFit-lifecycle
 #' @export
 setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = NULL, ...,
-                                         updates = NULL, financingPost = NULL) {
+                                         updates = NULL, financingPost = NULL,
+                                         mcDelta = NULL, bargpowerPost = NULL) {
+    if (is(ownerPost,"Counterfactual")) {
+        if (!is.null(updates) || !is.null(debtPost) || !is.null(financingPost) ||
+            !is.null(mcDelta) || !is.null(bargpowerPost) || length(list(...)))
+            stop("Supply a counterfactual or direct updates separately.")
+        return(.debt_path(object,ownerPost))
+    }
     model <- object@model
     if (!is.null(updates)) {
         if (!is.null(ownerPost) || !is.null(debtPost) || !is.null(financingPost))
@@ -510,6 +527,17 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     }
     if (!is.null(debtPost)) model@debtPost <- as.numeric(debtPost)
 
+    if (!is.null(mcDelta) || !is.null(bargpowerPost) || !is.null(object@diagnostics$before)) {
+        if (length(list(...))) stop("Unexpected simulation arguments.")
+        before <- .debt_snapshot(object)
+        object@model <- model
+        after <- .debt_snapshot(object,FALSE)
+        if (!is.null(financingPost)) {
+            if (after@conduct != "auction2nd") stop("financingPost requires auction2nd.")
+            after@financingPre <- .market_vector(align(financingPost),n,"financingPost")
+        }
+        return(.debt_pair(before,.debt_change(after,list(costs=mcDelta,bargaining=bargpowerPost))))
+    }
     if (is(model, "DebtMarket"))
         return(.simulate_market(object, model, align(financingPost), ...))
     if (!is.null(financingPost)) stop("financingPost requires auction2nd.")
@@ -531,8 +559,3 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
     )
     object
 })
-
-## simulate_steps() / respecify(): intentionally NOT overridden for DebtFit.
-## They inherit FinancialFit's default-reject methods (FinancialArchitecture.R),
-## which stop() with an explicit, family-named message rather than silently
-## falling through to unrelated economics. See the roxygen note above.
