@@ -33,7 +33,10 @@ for specification. Supply them directly for calibration, or use
 from the new models' margin equations. A draw U gives outside weight
 \eqn{B_0 U/(1-U)}, with \eqn{B_0} the inside index at baseline prices
 (effective costs for Logit bids). Repricing leaves this weight unchanged.
-For random prices the reference uses reported prices, so U need not be
+With \code{parameters$referencePrices}, the inside index instead uses
+these fixed benchmark prices in all scenarios. This is the default in
+\code{\link{synthetic_market}} primitives mode.
+For random prices U need not be
 the realized outside share.
 \item Use inside shares summing to one in each market, in units for Logit
 and expenditure for CES. Supply proportional margins relative to effective

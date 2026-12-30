@@ -55,6 +55,32 @@ calibration inputs. CES uses expenditure shares and potential spending.
 Logit uses unit shares and potential buyers. Supply the outside-share
 distribution for the nine additional models.
 
+## Compare conduct on the same market
+
+How much does the predicted price change depend on who sets prices or
+quantities? Draw once and solve all ten models. Firm 1 acquires both
+products of firm 2 and assumes its payments. Firm 3 and the active
+reference firm keep their products.
+
+```r
+fits <- financial::synthetic_market("all", "all", seed = 71,
+  n_firms = 3, n_products = c(1, 2, 1), cost_rule = "uniform")
+owner <- c("1" = "1", "2" = "1", "3" = "1", "4" = "3", "5" = "4")
+deals <- lapply(fits, antitrust::simulate, ownerPost = owner)
+t(vapply(deals, function(x) {
+  r <- financial::financial_results(x)
+  c(price_change_pct = 100 * (r$prices$post[1] / r$prices$pre[1] - 1),
+    buyer_default_pct = 100 * r$uncertainty_delta$default_prob_post[["1"]])
+}, numeric(2)))
+```
+
+The default holds costs, debt and demand primitives fixed across conduct
+models within each demand system. To match the same inside shares and
+reference margin instead, use `mode = "observed"`. To repeat the experiment
+on matched draws, use `antitrust::simulate_markets(10, seed = 71,
+generator = financial::synthetic_market, demand = "all", conduct = "all")`.
+Inspect the batch diagnostics for rejected draws.
+
 ## Simulate a merger with debt
 
 Three firms each sell one product at 10 per unit with a 50% margin and

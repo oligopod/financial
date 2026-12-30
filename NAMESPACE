@@ -32,6 +32,7 @@ exportClasses(BankFit)
 
 export(logit.debt)
 export(debt_fit)
+export(synthetic_market)
 export(plotBeta)
 export(bank_fit)
 export(bank_merger_draw)

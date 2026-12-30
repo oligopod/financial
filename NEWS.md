@@ -1,3 +1,12 @@
+# financial 0.2.0.9017
+
+- Generate matched synthetic markets for all ten debt models. Choose fixed
+  demand primitives or common observed shares and a reference margin.
+  Batch simulations reject failed draws for all requested models together.
+- Synthetic fits report expected quantities across all demand states.
+  Use `parameters$referencePrices` to hold the outside option fixed at a
+  common benchmark across separate specifications.
+
 # financial 0.2.0.9016
 
 - Extend debt specification, calibration, simulation and equilibrium checks

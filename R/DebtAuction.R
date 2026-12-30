@@ -8,7 +8,7 @@
     if (m@demand == "logit") {
         a <- -m@slopes$alpha
         index <- .market_index(m, cost)
-        shift <- if (pre) 0 else index$logB - .market_index(m, calcMC(m))$logB
+        shift <- .market_shift(m, pre, index, calcMC(m))
         S <- total(index$s)
         # Firm rent per opportunity is -log(1 - win share) / a.
         rent <- .market_integral(shape, function(y) {
@@ -29,10 +29,13 @@
         # implies s_f = X_f / (B + X_f), X_f = sum_j v_j c_j^(1-gamma).
         # Solve Z/B + sum_f s_f = 1, then recover quantities at state prices.
         gamma <- m@slopes$gamma
-        ref <- .market_index(m, if (pre) p else m@pricePre)$logB
         index <- .market_index(m, cost)
         S <- total(index$s)
-        shift <- index$logB - ref
+        # Shares here use the cost index, while the default outside
+        # benchmark uses the reported (quantity-weighted) payment.
+        ref <- m@slopes$referencePrices
+        if (is.null(ref)) ref <- if (pre) p else m@pricePre
+        shift <- index$logB - .market_index(m, ref)$logB
         # B and Z below are measured relative to the aggregate cost index.
         evaluate <- function(y) {
             z <- y - shift

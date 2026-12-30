@@ -28,6 +28,9 @@ financial_results(object)
 \item{tolerance}{A positive finite absolute limit on each reported residual.}
 }
 \details{
+Use \code{\link{synthetic_market}} to draw one or several debt games
+on the same market. The bank model has no synthetic generator.
+
 For CES and for Logit with any conduct other than Bertrand, see
 \code{\link{debt-games}} for units, calibration, timing and examples.
 
@@ -43,6 +46,9 @@ per market), \code{meanval} (one utility intercept per product-market row)
 and \code{shareOutParm} (two positive Beta shapes, common across markets).
 Use \code{c(1, 1)} for uniform outside shares at solved premerger prices.
 The distribution of outside utility stays fixed when prices change.
+Optionally include \code{referencePrices} in \code{parameters} for any
+debt model to anchor the Beta law at positive benchmark prices supplied
+in product row order.
 \item \code{prices}: positive starting prices at least as large as the
 supplied nonnegative marginal costs \code{mcPre}. The solver computes
 premerger prices, conditional shares and margins. Start with positive
@@ -74,7 +80,7 @@ to \code{antitrust::specify_model()}, then simulate a buyer and target pair.
 \value{
 The registry is a data frame of capabilities. A specification is a list
 of class financial_model_spec. Construction returns a DebtFit or BankFit.
-Results contain debt prices and uncertainty_delta (also quantities for the nine additional models), or bank status, failures
+Results contain debt prices and uncertainty_delta (also quantities for synthetic fits and the nine additional models), or bank status, failures
 and, when available, draw tables, summaries, merger pair and counts.
 Equilibrium checks return a data frame with stage, check, product, value,
 tolerance, status and message. Logit Bertrand residuals are price minus marginal cost

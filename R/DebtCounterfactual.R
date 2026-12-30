@@ -325,14 +325,13 @@ debt_fit <- function(...) {
 }
 
 .wrap_debt <- function(model) {
+    pars <- list(alpha = model@slopes$alpha, meanval = model@slopes$meanval,
+                 shareOutParm = model@shareOutParm)
+    pars$referencePrices <- model@slopes$referencePrices
     new("DebtFit",
         spec = list(family = "debt", demand = "logit", conduct = "bertrand"),
         model = model,
-        parameters = list(
-            alpha = model@slopes$alpha,
-            meanval = model@slopes$meanval,
-            shareOutParm = model@shareOutParm
-        ),
+        parameters = pars,
         observed = list(
             prices = model@prices,
             shares = model@shares,

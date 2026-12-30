@@ -25,6 +25,17 @@
     list(s = c(w / rowSums(w)), logB = peak + log(rowSums(w)))
 }
 
+# U describes participation at a fixed benchmark in matched experiments.
+# Ordinary fits continue to use their own premerger equilibrium as benchmark.
+.market_shift <- function(m, pre, index, baseline) {
+    reference <- m@slopes$referencePrices
+    if (is.null(reference)) {
+        if (pre) return(numeric(length(m@mktSize)))
+        reference <- baseline
+    }
+    index$logB - .market_index(m, reference)$logB
+}
+
 .market_state <- function(m, pre, p) {
     if (any(!is.finite(p)) || any(p <= 0))
         .debt_stop("equilibrium_failure", "Prices must be positive and finite.")
@@ -36,8 +47,7 @@
     cost <- unname(calcMC(m, pre))
     if (m@conduct == "auction2nd") return(.auction_state(m, pre, p, f, D, cost))
     index <- .market_index(m, p)
-    shift <- if (pre) numeric(length(m@mktSize)) else
-        index$logB - .market_index(m, m@pricePre)$logB
+    shift <- .market_shift(m, pre, index, m@pricePre)
     if (m@conduct == "cournot")
         return(.quantity_state(m, p, f, D, cost, index$s, shift))
     .price_state(m, p, f, D, cost, index$s, shift)
@@ -69,7 +79,7 @@
         target <- p * (1 - m@power) / (gamma - (gamma - 1) * effective)
         residual <- p - cost - target
     } else {
-        residual <- p - cost + 1 / m@slopes$alpha
+        residual <- p - cost + 1 / (m@slopes$alpha * (1 - effective))
         if (m@conduct == "bargaining") {
             residual <- .logit_negotiation(m, p, cost, s, shift, f, D, A, g, outside, risk)
         }

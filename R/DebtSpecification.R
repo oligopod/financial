@@ -10,6 +10,8 @@
                           mktSize = rep(1, length(unique(marketID))),
                           labels, control.equ, control.cub) {
     fields <- c("alpha", "meanval", "shareOutParm")
+    if (!missing(parameters) && "referencePrices" %in% names(parameters))
+        fields <- c(fields, "referencePrices")
     if (missing(parameters) || !is.list(parameters) || anyDuplicated(names(parameters)) ||
         !setequal(names(parameters), fields))
         stop("Supply parameters with alpha, meanval and shareOutParm.", call. = FALSE)
@@ -64,6 +66,9 @@
         debtPre = debt, debtPost = debt, mktSize = size, shareOutParm = unname(shape),
         slopes = list(alpha = alpha, meanval = meanval, specified = TRUE),
         parmsStart = c(alpha, shape))
+    if ("referencePrices" %in% fields)
+        model@slopes$referencePrices <- .market_vector(parameters$referencePrices,
+            n, "referencePrices", strict = TRUE)[i]
     if (!missing(control.equ)) model@control.equ <- control.equ
     if (!missing(control.cub)) model@control.cub <- control.cub
 

@@ -58,6 +58,9 @@ setClass("DebtMarket", slots = c(
 
 .market_fit <- function(model, route, observed = list()) {
     pars <- c(model@slopes, list(shareOutParm = model@shareOutParm))
+    if (!is.null(pars$referencePrices))
+        pars <- pars[c(if (model@demand == "ces") "gamma" else "alpha",
+                       "meanval", "shareOutParm", "referencePrices")]
     spec <- list(family = "debt", demand = model@demand, conduct = model@conduct)
     new("DebtFit", spec = spec, model = model, parameters = pars,
         observed = c(observed, list(ownerPre = model@ownerPre, debtPre = model@debtPre,
@@ -72,8 +75,11 @@ setClass("DebtMarket", slots = c(
     n <- length(prices)
     ces <- m@demand == "ces"
     key <- if (ces) "gamma" else "alpha"
+    fields <- c(key, "meanval", "shareOutParm")
+    if (!missing(parameters) && "referencePrices" %in% names(parameters))
+        fields <- c(fields, "referencePrices")
     if (missing(parameters) || !is.list(parameters) || anyDuplicated(names(parameters)) ||
-        !setequal(names(parameters), c(key, "meanval", "shareOutParm")))
+        !setequal(names(parameters), fields))
         stop("Supply parameters with ", key, ", meanval and shareOutParm.")
     m@shareOutParm <- .market_vector(parameters$shareOutParm, 2, "shareOutParm", strict = TRUE)
     k <- length(m@mktSize)
@@ -88,6 +94,9 @@ setClass("DebtMarket", slots = c(
     v <- .market_vector(parameters$meanval, n, "meanval", if (ces) 0 else -Inf, TRUE)
     m@slopes <- list(meanval = v[input$i])
     m@slopes[[key]] <- slope
+    if ("referencePrices" %in% fields)
+        m@slopes$referencePrices <- .market_vector(parameters$referencePrices,
+            n, "referencePrices", strict = TRUE)[input$i]
     m@mcPre <- m@mcPost <- .market_vector(mcPre, n, "mcPre")[input$i]
     if (ces && any(m@mcPre + m@financingPre <= 0)) stop("CES requires positive effective costs.")
     m@pricePre <- m@pricePost <- .market_solve(m, TRUE)

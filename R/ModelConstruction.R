@@ -11,7 +11,7 @@ supportedModels <- function() {
         class = c(rep("DebtFit", nrow(debt)), "BankFit"),
         calibrator = c("debt_fit", rep("calibrate_model", nrow(debt) - 1L), NA_character_),
         calibrate = c(rep(TRUE, nrow(debt)), FALSE), specify = TRUE,
-        simulate = TRUE, observed_synthetic = FALSE, path = FALSE,
+        simulate = TRUE, observed_synthetic = c(rep(TRUE, nrow(debt)), FALSE), path = FALSE,
         ownership = TRUE, costs = FALSE, entry = FALSE, exit = FALSE,
         quality = FALSE, tariff = FALSE, quota = FALSE, welfare = FALSE,
         validation = c(unname(c(bertrand = "price FOCs", moncom = "atomistic FOCs",
@@ -67,6 +67,12 @@ specify_model.financial_model_spec <- function(spec, ...) {
     stop("Choose a financial model with model_spec().", call. = FALSE)
 }
 
+.debt_units <- function(model, pre) {
+    if (is(model, "LogitDebt"))
+        return(.debt_shares(model, pre, expected_units = TRUE))
+    .market_state(model, pre, if (pre) model@pricePre else model@pricePost)$units
+}
+
 financial_results <- function(object) {
     if (is(object, "DebtFit")) {
         model <- object@model
@@ -75,10 +81,9 @@ financial_results <- function(object) {
         out <- list(prices = data.frame(product = model@productID,
                                        pre = model@pricePre, post = model@pricePost),
                     uncertainty_delta = delta)
-        if (is(model, "DebtMarket")) {
+        if (is(model, "DebtMarket") || !is.null(object@diagnostics$synthetic)) {
             out$quantities <- data.frame(product = model@productID, market = model@marketID,
-                pre = .market_state(model, TRUE, model@pricePre)$units,
-                post = .market_state(model, FALSE, model@pricePost)$units)
+                pre = .debt_units(model, TRUE), post = .debt_units(model, FALSE))
         }
         return(out)
     }
