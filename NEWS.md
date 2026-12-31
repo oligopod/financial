@@ -1,3 +1,9 @@
+# financial 0.2.0.9021
+
+- Compare one merger across all ten debt models in the new
+  `debt-model-comparison` vignette. It illustrates both conversion options
+  and separates fixed debt from per-win auction financing.
+
 # financial 0.2.0.9020
 
 - Set incumbent fixed payments and per-win auction financing within a path

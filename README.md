@@ -12,7 +12,7 @@ of joint pricing from the savings banks can realize by pooling liquidity.
 
 ## Installation
 
-Run this in a fresh R session with R 4.0 or later. Both guides work with
+Run this in a fresh R session with R 4.0 or later. All three guides work with
 supplied inputs and require no Bayesian estimation.
 
 ```r
@@ -80,6 +80,10 @@ reference margin instead, use `mode = "observed"`. To repeat the experiment
 on matched draws, use `antitrust::simulate_markets(10, seed = 71,
 generator = financial::synthetic_market, demand = "all", conduct = "all")`.
 Inspect the batch diagnostics for rejected draws.
+
+[Compare one merger across all ten debt models](vignettes/debt-model-comparison.Rmd)
+to see how the choice of demand, conduct and financing affects prices,
+purchases and default risk.
 
 ## Convert a fitted market
 

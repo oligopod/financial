@@ -1,0 +1,325 @@
+---
+title: "How sensitive are merger predictions to demand and conduct?"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{How sensitive are merger predictions to demand and conduct?}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", error = FALSE)
+pct <- function(x) sprintf("%.2f%%", x)
+near <- function(x, y) isTRUE(all.equal(as.numeric(x), as.numeric(y), tolerance = 1e-6))
+```
+
+Firm 1 buys firm 2 and assumes its debt. How much more will customers
+pay, and how likely is the combined firm to default? The answer depends
+in part on what we know about the market before the merger.
+
+* **If we know production costs**, hold them fixed and let each model
+  predict its own premerger prices and sales.
+* **If we observe prices and sales**, start every model from those same
+  observations and recover the costs consistent with each model.
+
+We will run both comparisons on one synthetic market. The exercise uses
+Logit and CES demand under five forms of competition. All estimates below
+are illustrative.
+
+## One market, ten models
+
+Products 1 through 4 initially have separate owners. The generator adds
+firm 4, the reference firm, to the three firms requested below. Firm 4
+competes for sales and can default. Customers can also buy nothing from
+these four firms.
+
+```{r common-market}
+library(financial)
+
+payments <- c(0.75, 0.50, 0.625, 0.50)
+markets <- financial::synthetic_market(
+  demand = "all", conduct = "all", mode = "primitives", seed = 71,
+  n_firms = 3, shares = c(0.30, 0.25, 0.25, 0.20),
+  cost_level = 80, reference_margin = 0.20,
+  debtPre = payments, shareOutParm = c(4, 6)
+)
+origin <- markets[["logit::bertrand"]]
+merger <- antitrust::counterfactual(ownership = c("2" = "1"))
+```
+
+At the benchmark price of \(80/(1-0.20)=100\) for every good, the four
+products attract 30%, 25%, 25% and 20% of inside sales. The outside share
+at these **benchmark** prices has a Beta(4, 6) distribution. As prices
+change within a merger simulation, the distribution of outside utility
+stays fixed and participation responds. One demand shock affects every
+product, so pooling two products does not give the acquirer independent
+draws.
+
+The design uses one potential unit under Logit and a budget of 100
+under CES. The reference margin implies a Logit slope of -0.05 and a
+CES elasticity of 5. These choices make demand agree at the benchmark
+prices. Equilibrium prices can differ from 100. The merger combines
+payments of 0.75 and 0.50 into a single obligation of 1.25, with no
+cost savings or refinancing.
+
+## Convert one fit in two ways
+
+Suppose we only had the Logit Bertrand fit. What would a CES Cournot
+model predict? First ask which inputs the conversion requires.
+
+```{r transition}
+from <- financial::model_spec("debt", "logit", "bertrand")
+to <- financial::model_spec("debt", "ces", "cournot")
+financial::model_transition(from, to, preserve = "baseline")$required_arguments
+```
+
+We supply `gamma = 5` from the design. The original prices and sales
+alone cannot tell us which CES elasticity to use. To go from CES to
+Logit, supply a negative `alpha` instead.
+
+```{r two-conversions}
+fixed <- antitrust::respecify(
+  origin, demand = "ces", conduct = "cournot", gamma = 5,
+  preserve = "costs", at = rep(100, 4)
+)
+matched <- antitrust::respecify(
+  origin, demand = "ces", conduct = "cournot", gamma = 5,
+  preserve = "baseline"
+)
+
+before <- function(fit) {
+  c("Product 1 price" = calcPrices(fit)[[1]],
+    "Product 1 cost" = calcMC(fit)[[1]],
+    "Total units" = calcQuantities(fit, market = TRUE))
+}
+knitr::kable(rbind("Logit Bertrand" = before(origin),
+                   "CES Cournot, fixed costs" = before(fixed),
+                   "CES Cournot, matched sales" = before(matched)),
+             digits = c(2, 2, 4))
+```
+
+In the first conversion, `at` tells the converter where to match demand
+before solving for equilibrium. Using 100 reproduces the CES Cournot
+market generated above. Omitting `at` would match demand at the source
+fit's reported prices. In the second conversion, every product keeps its
+reported price and expected units. The converter adjusts product qualities,
+the CES budget and the outside weight to reproduce these observations
+and mean participation. It keeps the Beta shapes. Cournot firms commit
+output before the shock, so the reported prices are means of
+market-clearing prices.
+
+```{r verify-conversions}
+stopifnot(
+  isTRUE(all.equal(calcMC(fixed), calcMC(origin), tolerance = 1e-6)),
+  isTRUE(all.equal(calcPrices(fixed), calcPrices(markets[["ces::cournot"]]),
+                   tolerance = 1e-6)),
+  isTRUE(all.equal(calcQuantities(matched), calcQuantities(origin),
+                   tolerance = 1e-6))
+)
+```
+
+Choose the target model **before** applying the merger. Converting a
+simulated fit uses its pre-change market. A target slope or debt payment
+can make the recovered costs or solvent states infeasible. Check those
+inputs if conversion fails.
+
+## Apply the same merger
+
+The ten generated markets give us the fixed-cost comparison. For the
+second comparison, convert the same starting fit to each alternative
+using `preserve = "baseline"`. The list names have the form
+`"demand::conduct"`. Keep the design's buyer bargaining power of one
+half on every product and its zero financing expense per auction win.
+
+```{r match-all}
+match_market <- function(key) {
+  if (key == "logit::bertrand") return(origin)
+  model <- strsplit(key, "::", fixed = TRUE)[[1]]
+  antitrust::respecify(
+    origin, demand = model[1], conduct = model[2], preserve = "baseline",
+    gamma = if (model[1] == "ces") 5,
+    bargpowerPre = if (model[2] == "bargaining") rep(0.5, 4)
+  )
+}
+same_sales <- lapply(names(markets), match_market)
+names(same_sales) <- names(markets)
+```
+
+```{r common-checks, include=FALSE}
+stopifnot(length(markets) == 10L, length(unique(names(markets))) == 10L,
+          near(calcQuantities(fixed), calcQuantities(markets[["ces::cournot"]])),
+          near(calcMC(matched), calcMC(same_sales[["ces::cournot"]])))
+for (key in names(markets)) {
+  stopifnot(near(calcMC(markets[[key]]), rep(80, 4)),
+            near(calcPrices(same_sales[[key]]), calcPrices(origin)),
+            near(calcQuantities(same_sales[[key]]), calcQuantities(origin)))
+}
+```
+
+The first two columns show percentage changes. The price index compares
+the cost of the postmerger basket at postmerger and premerger prices
+(Paasche). Total units include sales in default states.
+The last two columns give firm 1's default probability before the deal
+and the combined firm's probability afterward. A fall in this probability
+can coincide with a price increase.
+
+**Reading the CV column.** A positive compensating variation (CV)
+means buyers need compensation, in market currency units. For a Logit
+auction the calculation deducts seller rents from expected best scores.
+For a **CES auction** the reported amount is an expenditure index at
+state payments. It does not identify auction buyer surplus. Interpret
+that row separately.
+
+```{r measure}
+simulate_deal <- function(fit) {
+  deal <- antitrust::simulate(fit, merger)
+  stopifnot(all(checkEquilibrium(deal)$status == "pass"))
+  risk <- financial_results(deal)$uncertainty_delta
+  units <- calcQuantities(deal, pre = FALSE, market = TRUE) /
+           calcQuantities(deal, pre = TRUE, market = TRUE)
+  c(price = 100 * calcPriceDelta(deal, market = TRUE, index = "paasche")[[1]],
+    units = 100 * (units - 1),
+    buyer = CV(deal)[[1]],
+    before = 100 * risk$default_prob_pre[["1"]],
+    after = 100 * risk$default_prob_post[["1"]])
+}
+effects <- function(fits) t(vapply(fits, simulate_deal, numeric(5)))
+by_cost <- effects(markets)
+by_sales <- effects(same_sales)
+```
+
+```{r display, include=FALSE}
+labels <- c(bertrand = "Bertrand", cournot = "Cournot",
+            moncom = "Monopolistic competition", auction2nd = "Second-score auction",
+            bargaining = "Bargaining")
+show_effects <- function(x) {
+  keys <- strsplit(rownames(x), "::", fixed = TRUE)
+  d <- vapply(keys, `[`, character(1), 1L)
+  g <- vapply(keys, `[`, character(1), 2L)
+  rownames(x) <- paste(ifelse(d == "ces", "CES", "Logit"), labels[g])
+  stopifnot(all(is.finite(x)))
+  x[abs(x) < 1e-7] <- 0
+  knitr::kable(x, digits = c(2, 2, 3, 4, 4),
+               col.names = c("Price change (%)", "Unit change (%)", "CV or index",
+                             "Default before (%)", "Default after (%)"))
+}
+```
+
+### Same production costs
+
+```{r costs-table, echo=FALSE}
+show_effects(by_cost)
+```
+
+Under Bertrand competition the new owner takes account of customers
+switching between products 1 and 2. Under Cournot it takes account of
+how output affects both products' prices. Here both predict higher
+prices and fewer sales. Under monopolistic competition each seller
+takes the demand index as given. Ownership leaves the markup unchanged,
+but pooling profits and payments can still change default risk.
+
+### Same premerger prices and sales
+
+```{r sales-table, echo=FALSE}
+show_effects(by_sales)
+```
+
+### Which predictions move most?
+
+The gap between markers shows how much the predicted price change
+depends on what we hold fixed. In this market the largest differences
+are in the auctions. The two Bertrand estimates for each demand system
+are nearly identical.
+
+```{r price-comparison, echo=FALSE, fig.width=7, fig.height=4.5, dpi=150, fig.alt="Merger price changes by model. Matching baseline prices and sales reduces the predicted payment increase for both auctions. Both comparisons yield zero under monopolistic competition."}
+keys <- as.vector(outer(c("logit", "ces"), names(labels), paste, sep = "::"))
+y <- rev(seq_along(keys))
+a <- by_cost[keys, "price"]
+b <- by_sales[keys, "price"]
+cols <- c("#145A76", "#AD440E")
+old <- par(mar = c(3.4, 0.2, 1.9, 0.6), mgp = c(2, 0.5, 0), las = 1)
+plot.new()
+plot.window(xlim = c(-2.35, 3.1), ylim = c(0.4, 10.6), xaxs = "i", yaxs = "i")
+abline(v = 0:3, h = seq(2.5, 8.5, 2), col = "#DFE5E8")
+text(-2.32, seq(9.5, 1.5, -2), labels, adj = 0, cex = 0.80)
+text(-0.18, y, rep(c("Logit", "CES"), 5), adj = 1, cex = 0.76)
+segments(a, y, b, y, col = "#93A0A8", lwd = 2)
+points(a, y, pch = 1, cex = 1.24, col = cols[1], lwd = 2)
+points(b, y, pch = 18, cex = 1.02, col = cols[2])
+axis(1, at = 0:3, tick = FALSE)
+mtext("Change in the market price index (%)", 1, line = 1.8, at = 1.5, cex = 0.85)
+legend("top", inset = c(0, -0.13), xpd = NA, horiz = TRUE, bty = "n",
+       legend = c("Fixed production costs", "Matched prices and sales"),
+       pch = c(1, 18), col = cols, pt.lwd = 2, cex = 0.85)
+par(old)
+```
+
+Matching the starting market changes the Logit auction payment increase
+from **`r pct(by_cost["logit::auction2nd", "price"])`** to
+**`r pct(by_sales["logit::auction2nd", "price"])`**. The two exercises
+assign different costs to bidders. In each exercise the merger leaves
+cost bids and total Logit sales unchanged, but common ownership changes
+the competitive offers that determine payments.
+
+Look at firm 1 in the CES auction. Matching sales implies an effective
+unit cost of `r sprintf("%.2f", calcMC(same_sales[["ces::auction2nd"]])[[1]])`
+instead of 80. Even though the matched models agree on expected sales
+and prices, the cash available for debt service can differ substantially.
+In the matched CES auction, firm 1's default probability falls from
+**`r pct(by_sales["ces::auction2nd", "before"])`** to
+**`r pct(by_sales["ces::auction2nd", "after"])`**. The high starting risk
+is a reason to check the implied costs against independent evidence
+on margins and debt service before relying on that prediction.
+
+The two bargaining rows also differ in how prices are set. Logit uses
+the Nash product of expected gains over disagreement. CES applies the
+seller's bargaining share to the solvent Bertrand margin. The latter is
+a pricing rule. The difference between these rows reflects both demand
+and the bargaining specification.
+
+## When does financing affect bids?
+
+Return to the fixed-cost auctions with separate owners. Change only
+firm 1's financing. First raise its fixed payment from 0.75 to 1.25.
+Then, in a separate scenario, keep the original payment and add an
+expense of 3 per unit won. Both changes are measured from the original
+market and enter as absolute levels.
+
+```{r financing}
+auction_terms <- function(fit) {
+  higher_debt <- antitrust::simulate(fit, debt_change(debt = c("1" = 1.25)))
+  win_fee <- antitrust::simulate(fit, debt_change(financing = c("1" = 3)))
+  read_terms <- function(x) {
+    risk <- financial_results(x)$uncertainty_delta
+    c(bid = calcMC(x, pre = FALSE)[[1]],
+      payment = calcPrices(x, pre = FALSE)[[1]],
+      default = 100 * risk$default_prob_post[["1"]])
+  }
+  rbind(Original = read_terms(fit), Fixed = read_terms(higher_debt),
+        Per_win = read_terms(win_fee))
+}
+auctions <- rbind(auction_terms(markets[["logit::auction2nd"]]),
+                  auction_terms(markets[["ces::auction2nd"]]))
+rownames(auctions) <- paste(rep(c("Logit", "CES"), each = 3),
+                            c("original", "higher fixed debt", "per-win fee"))
+knitr::kable(auctions, digits = c(2, 2, 5),
+             col.names = c("Cost bid", "Mean payment", "Default (%)"))
+```
+
+The fixed payment is due regardless of who wins. It raises default risk
+at unchanged bids. A per-win expense enters the cost bid dollar for dollar.
+The reported payment is expected revenue divided by expected units, so
+it need not rise by the full expense. The scenarios illustrate different
+timing assumptions and do not equate the expected expense in the two cases.
+
+```{r financing-checks, include=FALSE}
+for (i in c(1L, 4L)) {
+  stopifnot(near(auctions[i, 1:2], auctions[i+1, 1:2]),
+            auctions[i+1, 3] > auctions[i, 3],
+            near(auctions[i+2, 1] - auctions[i, 1], 3))
+}
+```
+
+For the complete conversion rules, see
+`help("model_transition", package = "financial")`. For the Atlantic City
+application, see `vignette("debt-default-merger", package = "financial")`.

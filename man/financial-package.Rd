@@ -16,10 +16,11 @@ Use financial::model_spec() with antitrust::calibrate_model() for debt
 or antitrust::specify_model() for banks. Inspect a simulated fit with
 financial_results() and checkEquilibrium().
 
-Choose a task guide with \code{vignette("debt-default-merger", package = "financial")}
-or \code{vignette("bank-liquidity-merger", package = "financial")} in a source
-bundle built with vignettes. The repository README links readable source guides
-when an installation omits rendered vignettes.
+Use \code{vignette("debt-model-comparison", package = "financial")} to compare
+the ten debt models and both conversion options. For applications, see
+\code{vignette("debt-default-merger", package = "financial")} or
+\code{vignette("bank-liquidity-merger", package = "financial")}. The repository
+README links to source guides if an installation omits rendered vignettes.
 
 Debt inputs are product-row payment contributions summed by owner. Bank inputs
 use supplied point estimates or draws; no Stan toolchain is needed for numeric
