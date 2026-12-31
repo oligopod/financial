@@ -16,9 +16,23 @@ test_that("named payment and ownership vectors align independently by product", 
         ownerPost = c("3", "1", "3"), debtPre = .5)
     fit <- function(i) do.call(debt_fit, as.list(rows[i, ]))
     original <- fit(1:3)
-    reference <- antitrust::simulate(original, c("1", "1", "3"), c(.6, .45, .35))
+    # In input order this merges A and B. In fitted order it would merge B and C.
+    expect_error(antitrust::simulate(original, c("3", "1", "1")), "fitted_order")
+    expect_error(antitrust::simulate(original, antitrust::counterfactual(
+        ownership = c("3", "1", "1"))), "reordered")
+    reference <- antitrust::simulate(original, c("1", "1", "3"), c(.6, .45, .35),
+                                     fitted_order = TRUE)
+    expect_identical(reference@model@productID, c("A", "B", "C"))
+    expect_identical(reference@model@ownerPost, c("1", "1", "3"))
     owner <- c(C = "3", A = "1", B = "1")
     debt <- c(B = .45, C = .35, A = .6)
+    expect_error(antitrust::respecify(original, ownerPre = unname(owner)), "reordered")
+    changed <- antitrust::respecify(original, ownerPre = owner)
+    expect_identical(changed@model@ownerPre, reference@model@ownerPost)
+    expect_error(antitrust::simulate(changed, debtPost = unname(debt)), "reordered")
+    named <- antitrust::simulate(original, antitrust::counterfactual(ownership = owner))
+    expect_identical(named@model@ownerPost, reference@model@ownerPost)
+    expect_error(antitrust::simulate(named, debtPost = c(.2, .3, .4)), "reordered")
     for (model in list(original, fit(c(3, 1, 2)))) {
         for (i in list(1:3, 3:1)) {
             result <- antitrust::simulate(model, ownerPost = owner[i], debtPost = debt[i])
@@ -26,9 +40,9 @@ test_that("named payment and ownership vectors align independently by product", 
         }
     }
     expect_same_debt_scenario(antitrust::simulate(original, debtPost = debt),
-        antitrust::simulate(original, debtPost = c(.6, .45, .35)))
+        antitrust::simulate(original, debtPost = c(.6, .45, .35), fitted_order = TRUE))
     expect_same_debt_scenario(antitrust::simulate(original, ownerPost = owner,
-        debtPost = c(.6, .45, .35)), reference)
+        debtPost = c(.6, .45, .35), fitted_order = TRUE), reference)
 
     for (ids in list(c("A", "A", "C"), c("A", "B", "X"), c("", "B", "C"),
                      c("A", NA, "C"), c("A", "B", " "))) {

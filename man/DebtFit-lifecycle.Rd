@@ -5,8 +5,17 @@
 \alias{simulate,DebtFit-method}
 \title{\code{simulate()}/\code{simulate_steps()}/\code{respecify()} for \code{DebtFit}}
 \usage{
-\S4method{simulate}{DebtFit}(object, ownerPost = NULL, debtPost = NULL, ..., updates = NULL, financingPost = NULL,
-    mcDelta = NULL, bargpowerPost = NULL)
+\S4method{simulate}{DebtFit}(
+  object,
+  ownerPost = NULL,
+  debtPost = NULL,
+  ...,
+  updates = NULL,
+  financingPost = NULL,
+  mcDelta = NULL,
+  bargpowerPost = NULL,
+  fitted_order = FALSE
+)
 }
 \arguments{
 \item{object}{A \code{DebtFit}.}
@@ -22,15 +31,21 @@ summed by post-merger owner; default reuses the currently fitted
 \item{...}{Additional arguments forwarded to \code{\link[antitrust:calcPrices]{antitrust::calcPrices()}} (e.g.
 \code{isMax}).}
 
-\item{mcDelta}{Production cost changes, additive in Logit auctions and proportional otherwise.}
-\item{bargpowerPost}{New buyer powers for bargaining.}
-\item{financingPost}{Optional per-unit expense on winning an auction.
-Use only with \code{auction2nd}. See \code{\link{debt-games}}.}
-
 \item{updates}{Optional data frame supplied by name instead of vectors.
 Include \code{productID}, \code{marketID}, and at least one of \code{ownerPost},
 \code{debtPost} or \code{financingPost}. Include each fitted product-market pair exactly once,
 in any order. An omitted value column retains the fitted values.}
+
+\item{financingPost}{Optional per-unit expense on winning an auction.
+Use only with \code{auction2nd}. See \link{debt-games}.}
+
+\item{mcDelta}{Production cost changes, additive in Logit auctions and proportional otherwise.}
+
+\item{bargpowerPost}{New buyer powers for bargaining.}
+
+\item{fitted_order}{For direct vector updates, set to \code{TRUE} to confirm
+that unnamed values follow fitted order when fitting reordered the rows.
+For counterfactual steps, use named changes on reordered fits.}
 }
 \value{
 An updated \code{DebtFit} or a multi-step \code{CounterfactualPath}.
@@ -39,7 +54,7 @@ An updated \code{DebtFit} or a multi-step \code{CounterfactualPath}.
 Re-solve one ownership/payment exposure scenario under the calibrated demand
 and unchanged distribution of outside utility. \code{simulate()} returns a \code{DebtFit} with price and
 default and survival diagnostics for one step. For entry, exit, quality
-and sequential steps see \code{\link{debt-scenarios}}.
+and sequential steps see \link{debt-scenarios}.
 The diagnostics use post-minus-pre differences, with missing comparisons for
 absorbed firm labels. See the debt task guide for the comparison baseline.
 }
@@ -51,7 +66,8 @@ Each named vector must cover every fitted ID exactly once. Names are
 matched independently and are never interpreted as owner IDs or labels.
 For products repeated across markets, use \code{updates} with both IDs.
 
-Unnamed vectors remain positional in fitted order, sorted by \code{ownerPre},
+After sorting changes row order, nonuniform unnamed updates require explicit
+confirmation. Fitted order is sorted by \code{ownerPre},
 \code{productID}, then \code{marketID}. Inspect this order with
 \code{data.frame(object@model@productID, object@model@marketID)}.
 Before version 0.2.0.9008, names were ignored. Use \code{unname()} only

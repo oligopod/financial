@@ -70,7 +70,8 @@ price solving and integration as in \code{\link{logit.debt}}.
 }
 Use \code{simulate()} for ownership and payment changes.
 Name ownership and payment vectors by unique product ID, or supply
-\code{updates} keyed by product and market. Unnamed vectors use fitted order.
+\code{updates} keyed by product and market. For nonuniform unnamed changes after sorting, confirm fitted order
+with \code{fitted_order = TRUE} in a direct simulation.
 See \code{\link{DebtFit-lifecycle}} for the matching rules.
 For demand and conduct conversions see \code{\link{model_transition}}.
 For entry, exit and quality see \code{\link{debt-scenarios}}.

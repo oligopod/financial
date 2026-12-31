@@ -118,3 +118,13 @@ test_that("distinct numeric keys cannot collapse in the stored character IDs", {
     expect_error(fit_debt_market_keys(transform(rows,
         marketID = rep(aliases, 3))), "marketID.*character")
 })
+
+test_that("dotted owner and market labels keep implicit product IDs distinct", {
+    rows <- debt_market_key_case()$rows
+    rows$productID <- NULL
+    rows$ownerPre <- rep(c("A", "A.1", "C"), each = 2)
+    rows$marketID <- rep(c("1.2", "2"), 3)
+    original <- fit_debt_market_keys(rows)
+    expect_equal(length(unique(original@model@productID)), 3L)
+    expect_equal(unname(original@model@pricePre), rows$prices, tolerance = 1e-7)
+})

@@ -120,7 +120,7 @@ test_that("rounded casino inputs recover independent constrained equilibrium for
     expect_true(all(m@mcPre >= 0))
     expect_lt(max(abs((m@prices - m@mcPre)/m@prices - calcMargins(fixed))), 1e-6)
     post <- d$debtPost[match(m@productID, d$property)] * (m@marketID == "slots")
-    updated <- simulate(fixed, debtPost = post)
+    updated <- simulate(fixed, debtPost = post, fitted_order = TRUE)
     index <- function(fit) {
         q <- calcShares(fit, FALSE, insideOnly = TRUE)
         m <- fit@model

@@ -1,3 +1,7 @@
+# financial 0.2.0.9023
+
+- After fitting sorts debt rows, identify nonuniform changes by product or market keys. For direct simulation vectors already arranged in fitted order, confirm with `fitted_order = TRUE`. Constructor vectors still follow input order.
+
 # financial 0.2.0.9021
 
 - Compare one merger across all ten debt models in the new

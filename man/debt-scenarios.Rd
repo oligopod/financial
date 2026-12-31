@@ -38,8 +38,8 @@ or name selected rows. Omitted rows retain their obligations.}
 \item{preserve}{Keep production costs by default or match baseline prices
 and expected units. See \code{\link{model_transition}}.}
 \item{at}{Positive reference prices for a fixed-cost demand conversion.
-Use fitted row order or name every row by label or product ID. Defaults
-to the reported pre-change prices.}
+Name every row by label or product ID for nonuniform prices if fitting
+reordered rows. Defaults to the reported pre-change prices.}
 \item{parameters}{Optional list of demand parameters in place of individual
 arguments. After a product change, \code{logOutside} records the log of the
 original inside index used to scale outside odds. Alternatively,
@@ -49,7 +49,7 @@ original inside index used to scale outside odds. Alternatively,
 one per market, optionally named by market ID.}
 \item{mcPre,debtPre,ownerPre}{Baseline production costs, row contributions to
 fixed debt and owner IDs. A named product ID applies to all its markets.
-Use row labels or fitted order for market-specific contributions.}
+Use unique row labels for market-specific contributions after sorting.}
 \item{bargpowerPre,financingPre}{Buyer powers for bargaining or per-win
 expenses for auctions. When entering
 bargaining in baseline mode, specify powers for all products.}
@@ -95,7 +95,10 @@ market row. Auction entrants may set \code{financing} and bargaining entrants
 may set \code{bargpower}. Their defaults are zero and one half.
 At least one active product is required. Unnamed vectors follow the
 active row order at the start of the step. Entrants appear at the end of
-the lineup for subsequent steps. Prefer stable IDs.
+the lineup for subsequent steps. If fitting reordered rows, name nonuniform
+product vectors in proposals and respecifications, including reference
+prices. Identify exits by product ID or use a named row mask. Direct simulations
+can confirm positional changes with \code{fitted_order = TRUE}.
 
 Use \code{debt_change()} to set incumbent obligations within a path.
 Replacements precede exit. Debt on an exiting row stays with its continuing

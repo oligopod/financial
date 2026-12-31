@@ -83,6 +83,7 @@
     model@margins <- (p - cost) / p
     validObject(model)
     fit <- .wrap_debt(model)
+    fit@diagnostics$input_reordered <- is.unsorted(i)
     fit@diagnostics$route <- "specify"
     fit@observed <- list(ownerPre = model@ownerPre, debtPre = debt,
                          marketID = model@marketID, labels = labels)

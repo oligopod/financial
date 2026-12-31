@@ -76,7 +76,11 @@ coef.DebtFit <- function(object, ...) object@parameters
     if (is.null(exit)) return(keep)
     if (is.logical(exit)) {
         if (length(exit) != n || anyNA(exit)) stop("Supply an active mask per row.")
-        keep <- exit
+        if (is.null(names(exit))) keep <- exit else {
+            rows <- unlist(.debt_rows(m, names(exit)))
+            if (length(rows) != n) stop("Name each active row once.")
+            keep[rows] <- unname(exit)
+        }
     } else {
         if (is.character(exit)) exit <- unlist(.debt_rows(m, exit))
         if (!is.numeric(exit) || any(!is.finite(exit)) || any(!exit %in% seq_len(n)))
@@ -159,7 +163,10 @@ debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
     if (!is.null(x$bargaining) && m@conduct != "bargaining") stop("Requires bargaining.")
     m@power <- .debt_replace(m, x$bargaining, m@power, "bargaining")
     cost <- .debt_replace(m, x$costs, numeric(n), "costs")
-    m@mcPre <- if (m@conduct == "auction2nd" && m@demand == "logit")
+    additive <- m@conduct == "auction2nd" && m@demand == "logit"
+    if (additive && any(cost != 0))
+        message("Second-score Logit applies additive cost changes in currency per unit.")
+    m@mcPre <- if (additive)
         m@mcPre + cost else m@mcPre * (1 + cost)
     quality <- .debt_replace(m, x$quality, numeric(n), "quality")
     if (any(quality <= -1)) stop("Quality changes must exceed -1.")
@@ -200,8 +207,9 @@ debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
     m
 }
 
-.debt_pair <- function(before, after) {
+.debt_pair <- function(before, after, source) {
     fit <- .market_fit(after, "simulate")
+    fit@diagnostics$input_reordered <- source@diagnostics$input_reordered
     fit@diagnostics$before <- before
     fit@diagnostics$uncertainty_delta <- .debt_risk_pair(
         .market_state(before,TRUE,before@pricePre)$risk,
@@ -221,6 +229,7 @@ setMethod("validate_counterfactual","DebtFit",function(object,counterfactual) {
         if (!is.null(step@changes[["financing"]]) && object@spec$conduct != "auction2nd")
             stop("Per-win financing requires auction2nd.")
         if (length(unknown)) stop("Unsupported debt change: ",paste(unknown,collapse=", "))
+        .debt_check_order(object, step@changes)
     }
     invisible(TRUE)
 })
@@ -233,7 +242,7 @@ setMethod("simulate_steps","DebtFit",function(object,last_result,steps,...) {
     results <- vector("list",length(steps))
     for (i in seq_along(steps)) {
         next_state <- .debt_change(current,steps[[i]]@changes)
-        results[[i]] <- .debt_pair(current,next_state)
+        results[[i]] <- .debt_pair(current, next_state, object)
         current <- next_state
     }
     list(results=results)
@@ -320,6 +329,9 @@ setMethod("respecify","DebtFit",function(object, demand=NULL, conduct=NULL, ...,
     if (!is.null(gamma)) m@slopes$gamma <- .market_vector(sorted(gamma),k,"gamma",1,TRUE)
     if (!is.null(mktSize)) m@mktSize <- .debt_market_size(mktSize,unique(m@marketID))
     if (!is.null(shareOutParm)) m@shareOutParm <- .market_vector(shareOutParm,2,"shareOutParm",0,TRUE)
+    .debt_check_order(object, list(meanval = meanval, mcPre = mcPre,
+        ownerPre = ownerPre, debtPre = debtPre, financingPre = financingPre,
+        bargpowerPre = bargpowerPre, at = at, referencePrices = parameters$referencePrices))
     replace <- function(x,base,key) .debt_replace(m,x,base,key)
     m@slopes$meanval <- replace(meanval,m@slopes$meanval,"meanval")
     m@mcPre <- replace(mcPre,m@mcPre,"mcPre")
@@ -332,7 +344,8 @@ setMethod("respecify","DebtFit",function(object, demand=NULL, conduct=NULL, ...,
     if (!is.null(parameters$logOutside))
         m@slopes$logOutside <- .market_vector(sorted(parameters$logOutside),k,"logOutside",-Inf)
     if (!is.null(parameters$referencePrices)) m@slopes$logOutside <- .market_index(m,
-        .market_vector(parameters$referencePrices,n,"referencePrices",0,TRUE))$logB
+        .market_vector(replace(parameters$referencePrices, rep(NA_real_, n), "referencePrices"),
+                       n, "referencePrices", 0, TRUE))$logB
     if (baseline) {
         m@power <- .market_vector(replace(bargpowerPre,m@power,"bargaining"),n,"bargpowerPre")
         if (any(m@power >= 1)) stop("Buyer powers must be in [0,1).")
@@ -347,6 +360,7 @@ setMethod("respecify","DebtFit",function(object, demand=NULL, conduct=NULL, ...,
         m <- .debt_change(m,list(bargaining=bargpowerPre))
     }
     out <- .market_fit(m,"respecify")
+    out@diagnostics$input_reordered <- object@diagnostics$input_reordered
     if (change || source@conduct != conduct || baseline) {
         # Overrides are explicit respecifications, not retained primitives.
         supplied <- list(meanval=meanval, alpha=alpha, gamma=gamma, mktSize=mktSize,

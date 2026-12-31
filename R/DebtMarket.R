@@ -104,7 +104,9 @@ setClass("DebtMarket", slots = c(
     m@mcPre <- m@mcPost <- .market_vector(mcPre, n, "mcPre")[input$i]
     if (ces && any(m@mcPre + m@financingPre <= 0)) stop("CES requires positive effective costs.")
     m@pricePre <- m@pricePost <- .market_solve(m, TRUE)
-    .market_fit(m, "specify")
+    fit <- .market_fit(m, "specify")
+    fit@diagnostics$input_reordered <- is.unsorted(input$i)
+    fit
 }
 
 .simulate_market <- function(object, model, financingPost) {
@@ -278,6 +280,7 @@ setMethod("calcShares", "DebtMarket", function(object, pre = TRUE, revenue = FAL
     if (any(m@mcPre < 0)) stop("Financing exceeds effective marginal cost.")
     names(m@pricePre) <- names(m@pricePost) <- m@labels
     fit <- .market_fit(m, "calibrate", list(prices = p, shares = s, margins = margin))
+    fit@diagnostics$input_reordered <- is.unsorted(input$i)
     fit@diagnostics$margin_residual <- unname(calcMargins(fit)) - margin
     if (!is.null(ownerPost) || !is.null(debtPost) || !is.null(financingPost)) {
         # Constructor vectors follow the original data, like ownerPre.
@@ -287,7 +290,7 @@ setMethod("calcShares", "DebtMarket", function(object, pre = TRUE, revenue = FAL
                 stop("Supply one ", field, " per input row.")
             unname(x[input$i])
         }
-        fit <- simulate(fit, ownerPost = ordered(ownerPost, "ownerPost"),
+        fit <- simulate(fit, fitted_order = TRUE, ownerPost = ordered(ownerPost, "ownerPost"),
             debtPost = ordered(debtPost, "debtPost"),
             financingPost = ordered(financingPost, "financingPost"))
     }

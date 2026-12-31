@@ -10,6 +10,16 @@
     x
 }
 
+# Build the same keys for the source records and the sorted solver rows.
+.debt_generated_ids <- function(owner, market) {
+    # Use integer groups so dotted IDs cannot collide in interaction().
+    occurrence <- stats::ave(seq_along(owner), match(owner, unique(owner)),
+                             match(market, unique(market)), FUN = seq_along)
+    id <- paste0(owner, occurrence)
+    if (any(owner != owner[match(id, id)])) id <- paste(owner, occurrence, sep = ":")
+    id
+}
+
 .debt_check_grid <- function(productID, marketID, ownerPre, ownerPost = ownerPre) {
     n <- length(productID)
     nMarkets <- length(unique(marketID))
@@ -216,14 +226,7 @@ logit.debt <- function(prices, shares, margins,
 
     owner_index <- match(ownerPre, sort(unique(ownerPre)))
     market_index <- match(as.character(marketID), markets)
-    if (missing(productID)) {
-        occurrence <- stats::ave(seq_along(prices), owner_index, market_index, FUN = seq_along)
-        productID <- paste0(ownerPre, occurrence)
-        # Keep historical IDs unless concatenation gives two owners the same ID.
-        if (any(ownerPre != ownerPre[match(productID, productID)])) {
-            productID <- paste(ownerPre, occurrence, sep = ":")
-        }
-    }
+    if (missing(productID)) productID <- .debt_generated_ids(ownerPre, marketID)
     productID <- .debt_row_id(productID, n, "productID")
     .debt_check_grid(productID, marketID, ownerPre, ownerPost)
     mktSize <- .debt_market_size(mktSize, markets)
@@ -322,8 +325,14 @@ logit.debt <- function(prices, shares, margins,
 #' @export
 debt_fit <- function(...) {
     fit <- .wrap_debt(logit.debt(...))
-    fit@diagnostics$calibration_args <- c(list(spec=model_spec("debt")),
-        .calibration_inputs(logit.debt, list(...)))
+    args <- .calibration_inputs(logit.debt, list(...))
+    fit@diagnostics$calibration_args <- c(list(spec=model_spec("debt")), args)
+    market <- args[["marketID"]]
+    if (is.null(market)) market <- rep("1", length(args$prices))
+    product <- args[["productID"]]
+    if (is.null(product)) product <- .debt_generated_ids(args$ownerPre, market)
+    fit@diagnostics$input_reordered <- any(as.character(product) != fit@model@productID |
+                                           as.character(market) != fit@model@marketID)
     fit
 }
 
@@ -370,7 +379,8 @@ debt_fit <- function(...) {
 #' matched independently and are never interpreted as owner IDs or labels.
 #' For products repeated across markets, use `updates` with both IDs.
 #'
-#' Unnamed vectors remain positional in fitted order, sorted by `ownerPre`,
+#' After sorting changes row order, nonuniform unnamed updates require explicit
+#' confirmation. Fitted order is sorted by `ownerPre`,
 #' `productID`, then `marketID`. Inspect this order with
 #' `data.frame(object@model@productID, object@model@marketID)`.
 #' Before version 0.2.0.9008, names were ignored. Use `unname()` only
@@ -391,6 +401,9 @@ debt_fit <- function(...) {
 #' @param bargpowerPost New buyer powers for bargaining.
 #' @param financingPost Optional per-unit expense on winning an auction.
 #'   Use only with `auction2nd`. See [debt-games].
+#' @param fitted_order For direct vector updates, set to `TRUE` to confirm
+#'   that unnamed values follow fitted order when fitting reordered the rows.
+#'   For counterfactual steps, use named changes on reordered fits.
 #' @param updates Optional data frame supplied by name instead of vectors.
 #'   Include `productID`, `marketID`, and at least one of `ownerPost`,
 #'   `debtPost` or `financingPost`. Include each fitted product-market pair exactly once,
@@ -467,13 +480,34 @@ NULL
     index
 }
 
+# A constant vector is invariant to a permutation. Named vectors are checked
+# by the key resolver, including its duplicate and missing ID checks.
+.debt_check_order <- function(object, fields, direct = FALSE) {
+    if (!isTRUE(object@diagnostics$input_reordered)) return(invisible(NULL))
+    for (field in names(fields)) {
+        x <- fields[[field]]
+        if (is.null(x) || !is.atomic(x)) next
+        if (field == "exit" && is.character(x)) next
+        if (field == "exit" && is.numeric(x)) {
+            stop("Fitting reordered the rows. Identify exits by product ID.", call. = FALSE)
+        }
+        if (is.null(names(x)) && length(unique(x)) > 1L)
+            stop("Fitting reordered the rows. Identify '", field, "' by product or row key.",
+                 if (direct) " For vectors in fitted order, set fitted_order = TRUE.",
+                 call. = FALSE)
+    }
+}
+
 #' @rdname DebtFit-lifecycle
 #' @export
 setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = NULL, ...,
                                          updates = NULL, financingPost = NULL,
-                                         mcDelta = NULL, bargpowerPost = NULL) {
+                                         mcDelta = NULL, bargpowerPost = NULL,
+                                         fitted_order = FALSE) {
+    if (!isTRUE(fitted_order) && !identical(fitted_order, FALSE))
+        stop("Supply TRUE or FALSE for fitted_order.")
     if (is(ownerPost,"Counterfactual")) {
-        if (!is.null(updates) || !is.null(debtPost) || !is.null(financingPost) ||
+        if (fitted_order || !is.null(updates) || !is.null(debtPost) || !is.null(financingPost) ||
             !is.null(mcDelta) || !is.null(bargpowerPost) || length(list(...)))
             stop("Supply a counterfactual or direct updates separately.")
         return(.debt_path(object,ownerPost))
@@ -513,6 +547,12 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
         stop("Supply one finite debtPost per product.")
     if ((is(model, "DebtMarket") || .debt_specified(model)) && any(debtPost < 0))
         stop("Supply nonnegative debtPost for a specified model.")
+    if (!fitted_order) {
+        fields <- list(mcDelta = mcDelta, bargpowerPost = bargpowerPost)
+        if (is.null(updates)) fields <- c(fields, list(ownerPost = ownerPost,
+            debtPost = debtPost, financingPost = financingPost))
+        .debt_check_order(object, fields, direct = TRUE)
+    }
     if (!is.null(ownerPost)) {
         .debt_row_id(ownerPost, n, "ownerPost")
         nMarkets <- length(unique(model@marketID))
@@ -536,7 +576,8 @@ setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = N
             if (after@conduct != "auction2nd") stop("financingPost requires auction2nd.")
             after@financingPre <- .market_vector(align(financingPost),n,"financingPost")
         }
-        return(.debt_pair(before,.debt_change(after,list(costs=mcDelta,bargaining=bargpowerPost))))
+        return(.debt_pair(before, .debt_change(after, list(costs=mcDelta,
+            bargaining=bargpowerPost)), object))
     }
     if (is(model, "DebtMarket"))
         return(.simulate_market(object, model, align(financingPost), ...))
