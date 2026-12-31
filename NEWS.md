@@ -1,3 +1,10 @@
+# financial 0.2.0.9022
+
+- Check debt changes against every step's active product rows before
+  solving. Named logical exit masks follow row labels even after sorting.
+- Inspect operations with `antitrust::model_capabilities(fit)`. Bank fits
+  accept a one-step ownership proposal for a merger of two banks.
+
 # financial 0.2.0.9021
 
 - Compare one merger across all ten debt models in the new
