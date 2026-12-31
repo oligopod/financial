@@ -200,6 +200,10 @@ evaluate_rates <- function(game, rates, owner, treasury) {
        costs=costs, diagQ=diagQ, volume=volume, quantities=quantities, demand=demand, rates=rates)
 }
 
+.bank_rate_residual <- function(x, gradient, diagQ, lower, upper) {
+  pmin(upper, pmax(lower, x + gradient / abs(diagQ))) - x
+}
+
 solve_bank_merger <- function(game, pair) {
   bank <- game$banks$bank
   owner <- ifelse(bank==pair[2],pair[1],bank)
@@ -216,8 +220,7 @@ solve_bank_merger <- function(game, pair) {
     lower <- pmin(game$base_rates, 0)
     fixed_point <- function(x) {
       value <- evaluate_rates(game,x,owner,treasury)
-      adjustment <- value$gradient / abs(value$diagQ)
-      pmin(upper,pmax(lower, x + adjustment)) - x
+      .bank_rate_residual(x, value$gradient, value$diagQ, lower, upper)
     }
     x <- start
     for(it in 1:120) {

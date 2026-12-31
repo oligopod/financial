@@ -6,6 +6,9 @@
 \title{A fitted bank liquidity model}
 \description{
 Stores parameter draws and observed inputs for the merger experiments in \insertCite{bankLiquidity;textual}{financial}.
+The bank experiment compares two incumbent banks under separate and pooled
+funding. Entry, exit and changes in product quality require a new footprint,
+balance sheet and demand assumptions. Supply those in a new baseline.
 }
 \references{
 \insertAllCited{}
