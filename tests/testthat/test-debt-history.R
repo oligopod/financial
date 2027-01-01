@@ -17,7 +17,7 @@ test_that("a branch retains its realized roster and ignores discarded changes", 
     expect_equal(calcPrices(standalone, FALSE), calcPrices(antitrust::market_at(resumed, 2)))
     expect_equal(antitrust::market_at(resumed, "expand")@model@debtPre[4], .015)
     expect_false("E" %in% antitrust::market_at(path, 2)@model@productID)
-    expect_true(all(antitrust::checkTransition(resumed)$status == "pass"))
+    expect_true(all(check_debt_transition(resumed)$status == "pass"))
     reset <- simulate(antitrust::branch_path(path, 0), first)
     expect_equal(calcPrices(reset), calcPrices(prefix))
     expect_error(simulate(fit, return_path = TRUE), "counterfactual")
@@ -38,13 +38,13 @@ test_that("CES records each fixed payment once, including a partial exit after t
     expect_equal(realized@model@debtPre, c(.03, .04, .08, .06, .07, 0))
     expect_equal(realized@model@mcPre, c(3, 3, 3.3, 3.3, 3, 3))
     expect_equal(coef(realized)$meanval, c(1.2, 1.2, 1, 1, 1, 1))
-    expect_true(all(antitrust::checkTransition(path, "transfer")$status == "pass"))
+    expect_true(all(check_debt_transition(path, "transfer")$status == "pass"))
 
     # Preserve total debt and firm totals, but book the transfer on the wrong row.
     path@results[[1]]@model@debtPost[3:4] <- c(.05, .09)
     path@results[[1]]@model@slopes$meanval[1] <- 1 + log1p(.2)
     path@results[[1]]@model@slopes$logOutside[1] <- 0
-    report <- antitrust::checkTransition(path)
+    report <- check_debt_transition(path)
     failed <- report[report$status == "fail", ]
     expect_setequal(failed$check, c("fixed_debt", "mean_utility", "outside_weight"))
     expect_setequal(failed$entity[failed$check == "fixed_debt"], c("B:c:x", "B:c:y"))
@@ -57,12 +57,12 @@ test_that("Logit auctions separate additive costs from per-win fees and debt", {
     tip <- antitrust::market_at(path, 2)
     expect_equal(unname(calcMC(tip)[2] - calcMC(fit)[2]), .09)
     expect_equal(tip@model@debtPre[2], .01)
-    expect_true(all(antitrust::checkTransition(path)$status == "pass"))
+    expect_true(all(check_debt_transition(path)$status == "pass"))
     # An unchanged effective cost can conceal an incorrect financing split.
     path@results[[2]]@model@mcPost[2] <- tip@model@mcPre[2] + .01
     path@results[[2]]@model@financingPost[2] <- .01
     path@results[[2]]@diagnostics$before@pricePre[1] <- 0
-    report <- antitrust::checkTransition(path, 2)
+    report <- check_debt_transition(path, 2)
     expect_setequal(report$check[report$status == "fail"],
         c("before_price", "physical_cost", "financing"))
 })

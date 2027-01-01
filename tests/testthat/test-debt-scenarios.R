@@ -32,7 +32,7 @@ test_that("all ten games admit entry, changes in ownership and quality, exit and
         expect_equal(sum(!cmp$active_post),1)
         cf <- antitrust::add_step(step,costs=c(E=-.03))
         path <- simulate(fit,cf)
-        expect_true(all(antitrust::checkTransition(path)$status == "pass"))
+        expect_true(all(check_debt_transition(path)$status == "pass"))
         restored <- antitrust::market_at(path, 1)
         expect_equal(calcPrices(restored), calcPrices(x, FALSE))
         expect_equal(calcQuantities(restored), calcQuantities(x, FALSE))

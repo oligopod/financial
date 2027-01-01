@@ -7,7 +7,6 @@
 \alias{validate_counterfactual,DebtFit-method}
 \alias{simulate_steps,DebtFit-method}
 \alias{restore_market,DebtFit-method}
-\alias{audit_transition,DebtFit-method}
 \title{Entry, exit, changes in demand and sequential debt scenarios}
 \description{
 Use \code{\link[antitrust]{counterfactual}} with any of the ten debt
@@ -26,7 +25,6 @@ debt_change(debt = NULL, financing = NULL, ..., label = NULL)
 \S4method{validate_counterfactual}{DebtFit}(object, counterfactual)
 \S4method{simulate_steps}{DebtFit}(object, last_result, steps, ...)
 \S4method{restore_market}{DebtFit}(object, result = NULL)
-\S4method{audit_transition}{DebtFit}(object, path, i, add)
 }
 \arguments{
 \item{object}{A \code{\linkS4class{DebtFit}}.}
@@ -65,8 +63,6 @@ before solving the first step.}
 \item{last_result,steps}{The previous result or \code{NULL}, and the ordered
 steps used by the path solver. Normally call \code{simulate()} instead.}
 \item{result}{A solved step or \code{NULL} for the original fit.}
-\item{path,i,add}{A recorded path, step number and comparison callback
-supplied by \code{antitrust::checkTransition()}.}
 }
 \details{
 \code{coef()} returns the stored demand parameters. \code{update()} reruns
@@ -127,12 +123,8 @@ obligations, costs, prices and outside utility as its new baseline.
 selected one. Append an alternative proposal with \code{simulate()}.
 Neither operation solves the retained steps.
 
-\code{\link[antitrust]{checkTransition}} checks that the previous market
-became the next baseline and compares each realized row with the recorded
-proposal. It checks debt transfers, financing, costs, demand terms and
-the active roster independently of the equilibrium solver. Inspect each
-status and use \code{\link[antitrust]{checkEquilibrium}} separately for
-equilibrium conditions. These history operations apply to debt games.
+Use \code{\link[antitrust]{checkEquilibrium}} to check the stored solution.
+These history operations apply to debt games.
 Bank mergers compare treasury arrangements in a single step.
 
 The \code{DebtMarket} state represents all ten games. The original
@@ -151,9 +143,8 @@ simulated step by default returns a \code{DebtFit}. Multiple steps or
 \code{\link[antitrust:CounterfactualPath-class]{CounterfactualPath}}. Each result compares its own
 endpoints. \code{simulate_steps()} returns the internal list of results.
 Validation returns true invisibly for supported fields.
-\code{restore_market()} returns a \code{DebtFit} and \code{audit_transition()}
-submits comparisons to the caller. Use \code{market_at()} and
-\code{checkTransition()} to invoke these methods.
+\code{restore_market()} returns a \code{DebtFit}. Use
+\code{market_at()} to extract the realized market.
 }
 \examples{
 fit <- financial::synthetic_market("logit", "bertrand", seed = 71)
@@ -163,7 +154,6 @@ path <- antitrust::simulate(fit, antitrust::add_step(first, exit = "X"))
 refinance <- debt_change(debt = c("1" = 0.01))
 alternative <- antitrust::simulate(antitrust::branch_path(path, 1), refinance)
 calcPrices(antitrust::market_at(alternative, 2))
-table(antitrust::checkTransition(alternative)$status)
 calcPrices(path)
 financial_results(antitrust::final_result(path))$prices
 calcPrices(antitrust::respecify(fit, conduct = "moncom"))

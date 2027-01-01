@@ -5,7 +5,7 @@ test_that("named logical masks preserve debt obligations and fitted row identiti
     mask <- rev(setNames(keep, labels))
     change <- debt_change(exit = mask, debt = c("3" = .02), ownership = c("3" = "1"))
     path <- simulate(f, change, return_path = TRUE)
-    expect_true(all(checkTransition(path)$status == "pass"))
+    expect_true(all(check_debt_transition(path)$status == "pass"))
     x <- final_result(path)
     expect_identical(x@model@labels, labels[keep])
     expect_equal(sum(x@model@debtPost), sum(f@model@debtPre[keep]) + .02)
