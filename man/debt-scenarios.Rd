@@ -123,6 +123,12 @@ obligations, costs, prices and outside utility as its new baseline.
 selected one. Append an alternative proposal with \code{simulate()}.
 Neither operation solves the retained steps.
 
+Use \code{\link[antitrust]{transition_ok}} on the path to check the
+recorded changes, including fixed debt, financing and the outside utility
+distribution. Select one step by number or label, or omit the step to
+check the entire path. With \code{details = TRUE} the report lists
+mismatches and incomplete checks by product and market.
+
 Use \code{\link[antitrust]{checkEquilibrium}} to check the stored solution.
 These history operations apply to debt games.
 Bank mergers compare treasury arrangements in a single step.
@@ -154,6 +160,7 @@ path <- antitrust::simulate(fit, antitrust::add_step(first, exit = "X"))
 refinance <- debt_change(debt = c("1" = 0.01))
 alternative <- antitrust::simulate(antitrust::branch_path(path, 1), refinance)
 calcPrices(antitrust::market_at(alternative, 2))
+antitrust::transition_ok(alternative)
 calcPrices(path)
 financial_results(antitrust::final_result(path))$prices
 calcPrices(antitrust::respecify(fit, conduct = "moncom"))
