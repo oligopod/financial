@@ -1,5 +1,6 @@
 
 import(methods)
+S3method(antitrust::.audit_transition,DebtFit)
 importClassesFrom(antitrust, StructuralFit)
 importClassesFrom(antitrust, Logit)
 importClassesFrom(antitrust, Antitrust)

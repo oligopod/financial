@@ -40,10 +40,21 @@ test_that("CES records each fixed payment once, including a partial exit after t
     expect_equal(coef(realized)$meanval, c(1.2, 1.2, 1, 1, 1, 1))
     expect_true(all(check_debt_transition(path, "transfer")$status == "pass"))
 
+    stale <- path
+    stale@results[[1]]@parameters$meanval[1] <- 1
+    expect_false(antitrust::transition_ok(stale))
+    expect_equal(antitrust::transition_ok(stale, details = TRUE)$check, "reported_mean_utility")
+    unsupported <- path
+    unsupported@steps[[1]]@changes$entry[[1]]@extras$unknown <- .01
+    expect_identical(antitrust::transition_ok(unsupported), NA)
+
     # Preserve total debt and firm totals, but book the transfer on the wrong row.
     path@results[[1]]@model@debtPost[3:4] <- c(.05, .09)
     path@results[[1]]@model@slopes$meanval[1] <- 1 + log1p(.2)
     path@results[[1]]@model@slopes$logOutside[1] <- 0
+    expect_false(antitrust::transition_ok(path, "transfer"))
+    issues <- antitrust::transition_ok(path, details = TRUE)
+    expect_setequal(issues$entity[issues$check == "fixed_debt"], c("B:c:x", "B:c:y"))
     report <- check_debt_transition(path)
     failed <- report[report$status == "fail", ]
     expect_setequal(failed$check, c("fixed_debt", "mean_utility", "outside_weight"))
@@ -62,6 +73,10 @@ test_that("Logit auctions separate additive costs from per-win fees and debt", {
     path@results[[2]]@model@mcPost[2] <- tip@model@mcPre[2] + .01
     path@results[[2]]@model@financingPost[2] <- .01
     path@results[[2]]@diagnostics$before@pricePre[1] <- 0
+    expect_true(antitrust::transition_ok(path, 1))
+    expect_false(antitrust::transition_ok(path))
+    expect_setequal(antitrust::transition_ok(path, 2, details = TRUE)$check,
+        c("before_price", "physical_cost", "financing"))
     report <- check_debt_transition(path, 2)
     expect_setequal(report$check[report$status == "fail"],
         c("before_price", "physical_cost", "financing"))

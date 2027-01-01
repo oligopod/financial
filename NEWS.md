@@ -1,3 +1,8 @@
+# financial 0.2.0.9024
+
+- Use `antitrust::transition_ok()` to verify the recorded changes to
+  products, ownership, costs, demand, debt and financing in all ten debt games.
+
 # financial 0.2.0.9023
 
 - Restore a solved debt market with `antitrust::market_at()` and explore
