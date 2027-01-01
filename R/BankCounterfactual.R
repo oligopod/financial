@@ -120,10 +120,44 @@ bank_fit <- function(parameters,data,draw_ids=NULL,storage=c("cached","compact")
       diagnostics=list(status="ready",draw_info=draws$info,n_draws=nrow(draws$values),storage=storage))
 }
 
+.bank_pair_ids <- function(labels, ownerPost, pair = NULL) {
+  if (is(ownerPost, "Counterfactual")) {
+    validObject(ownerPost)
+    if (length(ownerPost@steps) != 1L ||
+        !identical(names(ownerPost@steps[[1L]]@changes), "ownership"))
+      stop("BankFit requires one step with ownership only.")
+    ownerPost <- ownerPost@steps[[1L]]@changes$ownership
+  }
+  if (!is.null(ownerPost)) {
+    if (!is.null(pair)) stop("Supply only one of pair and ownerPost.")
+    if (!is.atomic(ownerPost) || !is.null(dim(ownerPost))) stop("Invalid ownerPost.")
+    if (!is.null(names(ownerPost))) {
+      if (anyDuplicated(names(ownerPost)) || !setequal(names(ownerPost),labels))
+        stop("Name ownerPost once for each bank in the sample.")
+      ownerPost <- ownerPost[labels]
+    }
+    if (length(ownerPost)!=length(labels) || anyNA(ownerPost) ||
+        any(!nzchar(trimws(as.character(ownerPost)))) ||
+        (is.numeric(ownerPost) && any(!is.finite(ownerPost)))) stop("Invalid ownerPost.")
+    merged <- duplicated(ownerPost) | duplicated(ownerPost,fromLast=TRUE)
+    pair <- labels[merged]
+  }
+  ids <- match(as.character(pair),labels)
+  if (length(ids)!=2L || anyNA(ids) || anyDuplicated(ids)) stop("Specify a buyer and a distinct target in this sample.")
+  ids
+}
+
+setMethod("validate_counterfactual", "BankFit", function(object, counterfactual) {
+  if (!is(counterfactual, "Counterfactual")) stop("Supply an antitrust counterfactual.")
+  .bank_pair_ids(object@observed$labels, counterfactual)
+  invisible(counterfactual)
+})
+
 #' Simulate a bank merger under common ownership with separate or pooled treasuries
 #'
 #' @param object A BankFit.
-#' @param ownerPost Bank ownership vector in label order or named by bank ID.
+#' @param ownerPost A complete ownership vector in label order or named by bank ID,
+#'   or a one-step counterfactual containing only that ownership change.
 #' @param pair Alternative to ownerPost. Buyer and target labels in order.
 #' @param county Use county-specific pricing within the merger footprint.
 #' @param exposure Minimum footprint exposure for repricing rivals.
@@ -148,19 +182,8 @@ setMethod("simulate","BankFit",function(object,ownerPost=NULL,mc.cores=1L,...,
   if (...length()) stop("Unexpected bank simulation arguments.")
   inputs <- object@observed
   labels <- inputs$labels
-  if (!is.null(ownerPost)) {
-    if (!is.null(pair)) stop("Supply only one of pair and ownerPost.")
-    if (!is.null(names(ownerPost))) {
-      if (anyDuplicated(names(ownerPost)) || !setequal(names(ownerPost),labels))
-        stop("Name ownerPost once for each bank in the sample.")
-      ownerPost <- ownerPost[labels]
-    }
-    if (length(ownerPost)!=length(labels) || anyNA(ownerPost)) stop("Invalid ownerPost.")
-    merged <- duplicated(ownerPost) | duplicated(ownerPost,fromLast=TRUE)
-    pair <- labels[merged]
-  }
-  ids <- match(as.character(pair),labels)
-  if (length(ids)!=2L || anyNA(ids) || anyDuplicated(ids)) stop("Specify a buyer and a distinct target in this sample.")
+  ids <- .bank_pair_ids(labels, ownerPost, pair)
+  if (is.null(pair)) pair <- labels[ids]
   if (!is.null(history)) {
     year <- unique(inputs$panel$year)
     if (length(year)!=1L || !is.finite(year)) stop("Historical shocks require a single evaluation year.")

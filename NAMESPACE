@@ -69,3 +69,5 @@ importFrom(antitrust,validate_counterfactual,calcQuantities,calcRevenues,calcPro
 exportMethods(validate_counterfactual,calcQuantities,calcRevenues,calcProducerSurplus,CV,elast,diversion,hhi,calcPriceDelta)
 
 export(debt_change)
+importFrom(antitrust,model_capabilities)
+exportMethods(model_capabilities)

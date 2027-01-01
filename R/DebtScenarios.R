@@ -36,7 +36,7 @@ coef.DebtFit <- function(object, ...) object@parameters
 # Labels identify individual rows. A product ID also addresses every
 # market of that product. Refuse ambiguous matches.
 .debt_rows <- function(m, keys) {
-    if (anyNA(keys) || any(!nzchar(keys)) || anyDuplicated(keys))
+    if (anyNA(keys) || any(!nzchar(trimws(keys))) || anyDuplicated(keys))
         stop("Supply distinct nonblank names.")
     ids <- lapply(keys, function(key) {
         i <- which(m@labels == key)
@@ -74,9 +74,18 @@ coef.DebtFit <- function(object, ...) object@parameters
     n <- length(m@pricePre)
     keep <- rep(TRUE,n)
     if (is.null(exit)) return(keep)
+    if (!is.null(dim(exit))) stop("Supply an exit vector.")
     if (is.logical(exit)) {
         if (length(exit) != n || anyNA(exit)) stop("Supply an active mask per row.")
-        keep <- exit
+        if (is.null(names(exit))) {
+            keep <- exit
+        } else {
+            # Reuse the same row keys as ownership, quality and debt.
+            # A logical mask must identify every individual fitted row.
+            rows <- .debt_rows(m, names(exit))
+            if (any(lengths(rows) != 1L)) stop("Use unique row labels for an exit mask.")
+            keep[unlist(rows)] <- unname(exit)
+        }
     } else {
         if (is.character(exit)) exit <- unlist(.debt_rows(m, exit))
         if (!is.numeric(exit) || any(!is.finite(exit)) || any(!exit %in% seq_len(n)))
@@ -103,6 +112,8 @@ coef.DebtFit <- function(object, ...) object@parameters
     k <- length(m@mktSize)
     expand <- function(value, default, field) {
         if (!length(value)) value <- default
+        if (!is.null(names(value)))
+            value <- antitrust::align_market_vector(value, markets, field)
         if (length(value) == 1L) value <- rep(value,k)
         .market_vector(value,k,field)
     }
@@ -146,7 +157,7 @@ debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
     .debt_replace(m, value, base, field)
 }
 
-.debt_change <- function(m, x) {
+.debt_change <- function(m, x, solve = TRUE) {
     n <- length(m@pricePre)
     for (e in x$entry) {
         if (e@label %in% c(m@productID,m@labels,m@ownerPre))
@@ -163,10 +174,11 @@ debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
         m@mcPre + cost else m@mcPre * (1 + cost)
     quality <- .debt_replace(m, x$quality, numeric(n), "quality")
     if (any(quality <= -1)) stop("Quality changes must exceed -1.")
+    keep <- .debt_keep(m, x$exit)
+    if (any(quality[!keep] != 0)) stop("Cannot change quality on an exiting product.")
     ces <- m@demand == "ces"
     v <- m@slopes$meanval
     m@slopes$meanval <- if (ces) v*(1+quality) else v+log1p(quality)
-    keep <- .debt_keep(m, x$exit)
     # A product's exit does not extinguish debt owed by a continuing firm.
     for (firm in unique(m@ownerPre[!keep])) {
         rows <- m@ownerPre == firm
@@ -196,7 +208,7 @@ debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
     m@mcPost <- m@mcPre
     m@financingPost <- m@financingPre
     m@debtPost <- m@debtPre
-    m@pricePre <- m@pricePost <- .market_solve(m,TRUE)
+    if (solve) m@pricePre <- m@pricePost <- .market_solve(m,TRUE)
     m
 }
 
@@ -212,24 +224,31 @@ debt_change <- function(debt = NULL, financing = NULL, ..., label = NULL) {
     fit
 }
 
-setMethod("validate_counterfactual","DebtFit",function(object,counterfactual) {
+# Use the actual state transition for preflight. Prices here are starting
+# values only. All product keys, obligations and demand indexes advance.
+.debt_validate_steps <- function(current, counterfactual) {
     if (!is(counterfactual,"Counterfactual")) stop("Supply an antitrust counterfactual.")
     validObject(counterfactual)
     for (step in counterfactual@steps) {
         unknown <- setdiff(names(step@changes), c("ownership","costs","exit","entry","quality","bargaining",
                                                     "debt","financing"))
-        if (!is.null(step@changes[["financing"]]) && object@spec$conduct != "auction2nd")
+        if (!is.null(step@changes[["financing"]]) && current@conduct != "auction2nd")
             stop("Per-win financing requires auction2nd.")
         if (length(unknown)) stop("Unsupported debt change: ",paste(unknown,collapse=", "))
+        current <- .debt_change(current, step@changes, solve = FALSE)
     }
     invisible(TRUE)
+}
+
+setMethod("validate_counterfactual","DebtFit",function(object,counterfactual) {
+    .debt_validate_steps(.debt_snapshot(object), counterfactual)
 })
 
 setMethod("simulate_steps","DebtFit",function(object,last_result,steps,...) {
     if (missing(steps) || !length(steps) || length(list(...))) stop("Supply DebtFit steps.")
-    validate_counterfactual(object,new("Counterfactual",steps=steps))
     current <- if (missing(last_result) || is.null(last_result)) .debt_snapshot(object) else
         .debt_snapshot(last_result,FALSE)
+    .debt_validate_steps(current, new("Counterfactual", steps = steps))
     results <- vector("list",length(steps))
     for (i in seq_along(steps)) {
         next_state <- .debt_change(current,steps[[i]]@changes)

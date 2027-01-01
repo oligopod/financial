@@ -56,7 +56,8 @@ bargaining in baseline mode, specify powers for all products.}
 \item{mktSize}{Potential units for Logit, expenditure for CES, by market.}
 \item{shareOutParm}{Positive Beta shape parameters at the original benchmark.}
 \item{counterfactual}{An \code{antitrust} proposal. Validation checks the
-types of changes. Each step checks names and values against the active market.}
+types of changes, names and values against the successive active markets
+before solving the first step.}
 \item{last_result,steps}{The previous result or \code{NULL}, and the ordered
 steps used by the path solver. Normally call \code{simulate()} instead.}
 }
@@ -79,10 +80,13 @@ ownership is unavailable. Named vectors can target a subset by unique row
 label or product ID. Changes in production costs are proportional except
 for additive Logit auction costs. A quality change of 0.05 multiplies
 attractiveness by 1.05, adding \code{log1p(.05)} to the Logit intercept
-or multiplying the CES weight by 1.05.
+or multiplying the CES weight by 1.05. Only surviving products may
+receive a nonzero quality change.
 
 \code{exit} removes active product IDs, labels or row indices. A logical
-vector marks rows to retain. The product must leave every market.
+vector marks rows to retain. Name every active row with a unique row
+label (or a product ID for a single market), or use fitted row order.
+The product must leave every market.
 After ownership changes, a continuing firm retains its exiting products'
 payment contributions on its first remaining row. A firm with no remaining
 product leaves the analysis and has no reported post-change default risk.
@@ -93,6 +97,7 @@ incumbent changes. Use a fresh product and firm name. The scalar
 single fixed payment for the firm (default zero), booked once on the first
 market row. Auction entrants may set \code{financing} and bargaining entrants
 may set \code{bargpower}. Their defaults are zero and one half.
+Use unnamed scalars for common terms or name each market exactly once.
 At least one active product is required. Unnamed vectors follow the
 active row order at the start of the step. Entrants appear at the end of
 the lineup for subsequent steps. Prefer stable IDs.

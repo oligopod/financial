@@ -20,7 +20,8 @@
 \arguments{
 \item{object}{A BankFit.}
 
-\item{ownerPost}{Bank ownership vector in label order or named by bank ID.}
+\item{ownerPost}{A complete ownership vector in label order or named by bank ID,
+or a one-step counterfactual containing only that ownership change.}
 
 \item{mc.cores}{Number of parallel draws on platforms with fork support.}
 

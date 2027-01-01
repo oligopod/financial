@@ -50,6 +50,7 @@ reference:
   contents:
   - financial-models
   - model_transition
+  - model_capabilities
   - FinancialFit-class
   - compare
 - title: Debt and default risk
