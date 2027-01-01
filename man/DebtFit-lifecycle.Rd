@@ -6,7 +6,7 @@
 \title{\code{simulate()}/\code{simulate_steps()}/\code{respecify()} for \code{DebtFit}}
 \usage{
 \S4method{simulate}{DebtFit}(object, ownerPost = NULL, debtPost = NULL, ..., updates = NULL, financingPost = NULL,
-    mcDelta = NULL, bargpowerPost = NULL)
+    mcDelta = NULL, bargpowerPost = NULL, return_path = FALSE)
 }
 \arguments{
 \item{object}{A \code{DebtFit}.}
@@ -31,9 +31,12 @@ Use only with \code{auction2nd}. See \code{\link{debt-games}}.}
 Include \code{productID}, \code{marketID}, and at least one of \code{ownerPost},
 \code{debtPost} or \code{financingPost}. Include each fitted product-market pair exactly once,
 in any order. An omitted value column retains the fitted values.}
+
+\item{return_path}{Record a one-step counterfactual as a path. Direct
+vector and data frame updates do not support this option.}
 }
 \value{
-An updated \code{DebtFit} or a multi-step \code{CounterfactualPath}.
+An updated \code{DebtFit} or a recorded \code{CounterfactualPath}.
 }
 \description{
 Re-solve one ownership/payment exposure scenario under the calibrated demand

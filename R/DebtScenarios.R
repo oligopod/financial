@@ -258,11 +258,11 @@ setMethod("simulate_steps","DebtFit",function(object,last_result,steps,...) {
     list(results=results)
 })
 
-.debt_path <- function(object, cf) {
-    solved <- simulate_steps(object,NULL,cf@steps)
-    if (length(cf@steps) == 1L) return(solved$results[[1L]])
-    new("CounterfactualPath",initial=object,steps=cf@steps,results=solved$results,
-        diagnostics=list(fit=object))
+.debt_path <- function(object, cf, return_path) {
+    solved <- simulate_steps(object, NULL, cf@steps)
+    if (!return_path && length(cf@steps) == 1L) return(solved$results[[1L]])
+    antitrust::record_history(new("CounterfactualPath", initial = object,
+        steps = cf@steps, results = solved$results, diagnostics = list(fit = object)))
 }
 
 # Construct a new baseline. The default keeps production costs. Matching

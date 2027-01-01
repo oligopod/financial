@@ -1,3 +1,10 @@
+# financial 0.2.0.9023
+
+- Restore a solved debt market with `antitrust::market_at()`, explore
+  alternatives with `antitrust::branch_path()` and check the recorded
+  changes with `antitrust::checkTransition()` in all ten debt games.
+  Use `return_path = TRUE` to retain a single counterfactual as a path.
+
 # financial 0.2.0.9022
 
 - Check debt changes against every step's active product rows before
