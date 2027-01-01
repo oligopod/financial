@@ -395,7 +395,9 @@ debt_fit <- function(...) {
 #'   Include `productID`, `marketID`, and at least one of `ownerPost`,
 #'   `debtPost` or `financingPost`. Include each fitted product-market pair exactly once,
 #'   in any order. An omitted value column retains the fitted values.
-#' @return An updated `DebtFit` or a multi-step `CounterfactualPath`.
+#' @param return_path Record a one-step counterfactual as a path. Direct
+#'   vector and data frame updates do not support this option.
+#' @return An updated `DebtFit` or a recorded `CounterfactualPath`.
 #' @examples
 #' fit <- debt_fit(prices = rep(10, 3), shares = c(.4, .3, .3),
 #'   margins = rep(.5, 3), productID = c("C", "A", "B"),
@@ -471,13 +473,17 @@ NULL
 #' @export
 setMethod("simulate", "DebtFit", function(object, ownerPost = NULL, debtPost = NULL, ...,
                                          updates = NULL, financingPost = NULL,
-                                         mcDelta = NULL, bargpowerPost = NULL) {
+                                         mcDelta = NULL, bargpowerPost = NULL,
+                                         return_path = FALSE) {
+    if (!is.logical(return_path) || length(return_path) != 1L || is.na(return_path))
+        stop("Supply TRUE or FALSE for return_path.")
     if (is(ownerPost,"Counterfactual")) {
         if (!is.null(updates) || !is.null(debtPost) || !is.null(financingPost) ||
             !is.null(mcDelta) || !is.null(bargpowerPost) || length(list(...)))
             stop("Supply a counterfactual or direct updates separately.")
-        return(.debt_path(object,ownerPost))
+        return(.debt_path(object, ownerPost, return_path))
     }
+    if (return_path) stop("Supply a counterfactual for return_path = TRUE.")
     model <- object@model
     if (!is.null(updates)) {
         if (!is.null(ownerPost) || !is.null(debtPost) || !is.null(financingPost))
