@@ -31,4 +31,4 @@ jobs:
   fast:
     uses: oligopod/ioverse/.github/workflows/fast.yml@main
     with:
-      extras: any::posterior, github::oligopod/antitrust@cddf447e4f78d027aacc2784a0000e0d05164a6a
+      extras: any::posterior
